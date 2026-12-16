@@ -3,6 +3,7 @@ import { AppLanguage, LocationInfo, UserPreferences } from '../types';
 import { BD_DISTRICTS } from '../data/districtsBD';
 import { Check, ChevronRight, MapPin, Sparkles } from 'lucide-react';
 import { triggerHaptic } from '../utils/audioPlayer';
+import { AppLogo } from './AppLogo';
 
 interface OnboardingModalProps {
   onComplete: (prefs: Partial<UserPreferences>) => void;
@@ -50,13 +51,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
         {/* STEP 1: WELCOME & LANGUAGE */}
         {step === 1 && (
           <div className="space-y-4">
-            <div className="w-16 h-16 rounded-2xl bg-linear-to-br from-[#21409A] via-[#1c357f] to-[#10235A] text-white flex items-center justify-center mx-auto text-3xl font-arabic font-bold shadow-lg shadow-[#21409A]/30">
-              ن
+            <div className="flex justify-center">
+              <AppLogo size={60} className="shadow-sm" />
             </div>
 
             <div>
               <h3 className="text-xl font-extrabold text-[#10235A] dark:text-[#EAF2F1]">
-                Noor Quran-এ স্বাগতম
+                Deen Day-তে স্বাগতম
               </h3>
               <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-1">
                 আপনার পছন্দের ভাষা নির্বাচন করুন

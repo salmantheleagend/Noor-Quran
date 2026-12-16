@@ -4,6 +4,7 @@ import { TRANSLATIONS } from '../utils/translations';
 import {
   calculatePrayerTimes,
   formatPrayerTime12h,
+  getCurrentWaqtStatus,
   getNaflPrayersList,
   getRunningNaflPrayer,
   toBn,
@@ -51,6 +52,8 @@ import {
   STORAGE_KEY_TRACKING_INITIALIZED,
 } from './NamazTracker';
 import { NaflHeroCard } from './NaflHeroCard';
+import { DailyPrayerStreakCard } from './DailyPrayerStreakCard';
+import { WorldwideMosqueMap } from './WorldwideMosqueMap';
 
 interface PrayerScheduleProps {
   language: AppLanguage;
@@ -60,6 +63,7 @@ interface PrayerScheduleProps {
   asrMethod: 'hanafi' | 'standard';
   onChangeCalculationMethod: (method: string) => void;
   onChangeAsrMethod: (method: 'hanafi' | 'standard') => void;
+  onSelectLocation?: (loc: LocationInfo, calculationMethod?: string) => void;
   onOpenLocationModal: () => void;
   onOpenSettings?: () => void;
   ramadanMode?: boolean;
@@ -74,13 +78,14 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
   asrMethod,
   onChangeCalculationMethod,
   onChangeAsrMethod,
+  onSelectLocation,
   onOpenLocationModal,
   onOpenSettings,
   ramadanMode = false,
   onToggleRamadanMode,
 }) => {
   const t = TRANSLATIONS[language];
-  const [activeTab, setActiveTab] = useState<'today' | 'tracker' | '7days' | 'monthly'>('today');
+  const [activeTab, setActiveTab] = useState<'today' | 'mosques' | 'tracker' | '7days' | 'monthly'>('today');
   const [selectedNaflFilter, setSelectedNaflFilter] = useState<'all' | 'timed' | 'general'>('all');
   const [expandedNaflId, setExpandedNaflId] = useState<string | null>(null);
   // Prayer screen starts in normal mode by default (not active). User can turn it ON manually if wanted.
@@ -118,11 +123,15 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
       setPermStatus(res.permission);
       if (!res.granted) {
         setNotifFeedback(
-          language === 'bn'
+          res.blockedByFrame
+            ? language === 'bn'
+              ? 'প্রিভিউ মোডে নোটিফিকেশন ব্লক থাকে—সরাসরি ব্রাউজারে খুলে Allow দিন।'
+              : 'Blocked in embedded preview—open directly in browser tab to allow.'
+            : language === 'bn'
             ? 'নোটিফিকেশন পেতে অনুগ্রহ করে পারমিশন Allow করুন।'
             : 'Please allow notification permission to receive prayer alerts.'
         );
-        setTimeout(() => setNotifFeedback(null), 3500);
+        setTimeout(() => setNotifFeedback(null), 4000);
         return;
       }
     }
@@ -161,7 +170,7 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
 
   const handleTestAdhan = () => {
     triggerHaptic(25);
-    playAdhanTone();
+    playAdhanTone(notifSettings.adhanPreset);
   };
 
   // Helper for today's date in YYYY-MM-DD
@@ -308,44 +317,44 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
       label: t.fajr,
       startTime: prayerTimes.fajr,
       endTime: prayerTimes.sunrise,
-      icon: <Moon className="w-4 h-4 text-[#21409A] dark:text-[#E9B7C3]" />,
+      icon: <Moon className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD]" />,
     },
     {
       id: 'dhuhr',
       label: isFridayToday ? (t.jummah || (language === 'bn' ? "জুমু'আ" : 'Jumuah')) : t.dhuhr,
       startTime: prayerTimes.dhuhr,
       endTime: prayerTimes.asr,
-      icon: <Sunrise className="w-4 h-4 text-[#21409A] dark:text-[#E9B7C3]" />,
+      icon: <Sunrise className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD]" />,
     },
     {
       id: 'asr',
       label: t.asr,
       startTime: prayerTimes.asr,
       endTime: prayerTimes.sunsetProhibitedStart,
-      icon: <Sunset className="w-4 h-4 text-[#21409A] dark:text-[#E9B7C3]" />,
+      icon: <Sunset className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD]" />,
     },
     {
       id: 'maghrib',
       label: t.maghrib,
       startTime: prayerTimes.maghrib,
       endTime: prayerTimes.isha,
-      icon: <Sunset className="w-4 h-4 text-[#21409A] dark:text-[#E9B7C3]" />,
+      icon: <Sunset className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD]" />,
     },
     {
       id: 'isha',
       label: t.isha,
       startTime: prayerTimes.isha,
       endTime: prayerTimes.fajr,
-      icon: <Moon className="w-4 h-4 text-[#21409A] dark:text-[#E9B7C3]" />,
+      icon: <Moon className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD]" />,
     },
   ];
 
   return (
-    <div className="pb-32 pt-2 px-3 sm:px-4 max-w-2xl mx-auto space-y-4 text-[#1F2937] dark:text-[#F8E8ED]">
+    <div className="pb-32 pt-2 px-4 max-w-2xl mx-auto space-y-4 text-[#123234] dark:text-[#F3FAF9]">
       {/* Header & Location & Ramadan Mode Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-xl font-bold tracking-tight text-[#10235A] dark:text-white">
               {t.prayer}
             </h2>
@@ -362,19 +371,20 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
               triggerHaptic(15);
               onOpenLocationModal();
             }}
-            className="flex items-center gap-1.5 text-xs text-[#21409A] dark:text-[#E9B7C3] font-semibold hover:underline mt-0.5 cursor-pointer text-left"
+            className="flex items-center gap-1.5 text-xs text-[#0F5F62] dark:text-[#B9E2DD] font-semibold hover:underline mt-0.5 cursor-pointer text-left max-w-full flex-wrap"
           >
             <MapPin className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              {language === 'bn' ? location.nameBn : location.name}, {location.country}
+            <span className="truncate max-w-[230px] sm:max-w-none">
+              {language === 'bn' ? location.nameBn : location.name}
+              {location.country ? `, ${location.country}` : ''}
             </span>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal ml-1">
-              ({language === 'bn' ? 'এলাকা বা অফসেট পরিবর্তন' : 'Change Area / Offset'})
+            <span className="text-[10px] text-[#5E7475] dark:text-[#A2C0BE] font-normal shrink-0">
+              ({language === 'bn' ? 'পরিবর্তন' : 'Change'})
             </span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
           <button
             onClick={() => {
               triggerHaptic(20);
@@ -384,14 +394,14 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
                 onToggleRamadanMode();
               }
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer min-h-[38px] ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer min-h-[40px] ${
               isRamadanActive
-                ? 'bg-[#21409A] text-white border border-[#21409A]'
-                : 'bg-[#F8E8ED] hover:bg-[#E9B7C3]/30 dark:bg-[#142042] dark:hover:bg-[#1C2D5A] text-[#10235A] dark:text-[#F8E8ED] border border-[#E7D9DE] dark:border-[#24386E]'
+                ? 'bg-[#0F5F62] text-white border border-[#0F5F62]'
+                : 'bg-[#F3FAF9] hover:bg-[#B9E2DD]/30 dark:bg-[#0C454B] dark:hover:bg-[#0F5F62]/40 text-[#083B40] dark:text-[#F3FAF9] border border-[#D7E9E7] dark:border-[#13545A]'
             }`}
             title={language === 'bn' ? 'রমজান ও রোজা মোড চালু/বন্ধ' : 'Toggle Ramadan & Fasting Mode'}
           >
-            <span className="text-sm">🌙</span>
+            <Moon className="w-3.5 h-3.5 text-[#0F5F62] dark:text-[#B9E2DD]" />
             <span>
               {isRamadanActive
                 ? (language === 'bn' ? 'রমজান মোড: সক্রিয়' : 'Ramadan Mode: Active')
@@ -401,7 +411,7 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
 
           <button
             onClick={handleTestAdhan}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8E8ED] hover:bg-[#E9B7C3]/30 dark:bg-[#142042] dark:hover:bg-[#1C2D5A] text-[#21409A] dark:text-[#E9B7C3] text-xs font-semibold transition-colors border border-[#E7D9DE] dark:border-[#24386E] cursor-pointer min-h-[38px]"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F3FAF9] hover:bg-[#B9E2DD]/30 dark:bg-[#0C454B] dark:hover:bg-[#0F5F62]/40 text-[#0F5F62] dark:text-[#B9E2DD] text-xs font-semibold transition-colors border border-[#D7E9E7] dark:border-[#13545A] cursor-pointer min-h-[40px]"
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span>{language === 'bn' ? 'আযান সুর' : 'Adhan Melody'}</span>
@@ -480,83 +490,127 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
         </div>
       )}
 
-      {/* Tabs: Today / Checklist & Missed Tracker / 7 Days / Monthly */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-[#F8E8ED] dark:bg-[#142042] rounded-2xl text-xs border border-[#E7D9DE] dark:border-[#24386E]">
+      {/* Tabs: Today / Mosques Map / Checklist & Missed Tracker / 7 Days / Monthly */}
+      <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 p-1 bg-[#F3FAF9] dark:bg-[#0C454B] rounded-2xl text-[11px] sm:text-xs border border-[#D7E9E7] dark:border-[#13545A]">
         <button
           onClick={() => setActiveTab('today')}
-          className={`py-2 px-2 font-medium rounded-xl transition-all truncate text-center min-h-[40px] cursor-pointer ${
+          className={`py-2 px-1.5 sm:px-2 font-medium rounded-xl transition-all truncate text-center min-h-[38px] cursor-pointer ${
             activeTab === 'today'
-              ? 'bg-[#21409A] text-white shadow-xs font-bold'
-              : 'text-[#10235A] dark:text-slate-300 hover:text-[#21409A]'
+              ? 'bg-[#0F5F62] text-white shadow-xs font-bold'
+              : 'text-[#123234] dark:text-[#B9E2DD] hover:text-[#0F5F62]'
           }`}
         >
           {language === 'bn' ? 'আজকের ওয়াক্ত' : "Today's Waqt"}
         </button>
         <button
-          onClick={() => setActiveTab('tracker')}
-          className={`py-2 px-2 font-medium rounded-xl transition-all truncate text-center flex items-center justify-center gap-1 min-h-[40px] cursor-pointer ${
-            activeTab === 'tracker'
-              ? 'bg-[#21409A] text-white shadow-xs font-bold'
-              : 'text-[#10235A] dark:text-slate-300 hover:text-[#21409A]'
+          onClick={() => setActiveTab('mosques')}
+          className={`py-2 px-1.5 sm:px-2 font-medium rounded-xl transition-all truncate text-center flex items-center justify-center gap-1 min-h-[38px] cursor-pointer ${
+            activeTab === 'mosques'
+              ? 'bg-[#0F5F62] text-white shadow-xs font-bold'
+              : 'text-[#123234] dark:text-[#B9E2DD] hover:text-[#0F5F62]'
           }`}
         >
-          <span>{language === 'bn' ? 'সালাত চেকলিস্ট' : 'Salah Checklist'}</span>
+          <MapPin className="w-3 h-3 shrink-0" />
+          <span className="truncate">{language === 'bn' ? 'মসজিদ ম্যাপ' : 'Mosque Map'}</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('tracker')}
+          className={`py-2 px-1.5 sm:px-2 font-medium rounded-xl transition-all truncate text-center flex items-center justify-center gap-1 min-h-[38px] cursor-pointer ${
+            activeTab === 'tracker'
+              ? 'bg-[#0F5F62] text-white shadow-xs font-bold'
+              : 'text-[#123234] dark:text-[#B9E2DD] hover:text-[#0F5F62]'
+          }`}
+        >
+          <span className="truncate">{language === 'bn' ? 'চেকলিস্ট' : 'Checklist'}</span>
         </button>
         <button
           onClick={() => setActiveTab('7days')}
-          className={`py-2 px-2 font-medium rounded-xl transition-all truncate text-center min-h-[40px] cursor-pointer ${
+          className={`py-2 px-1.5 sm:px-2 font-medium rounded-xl transition-all truncate text-center min-h-[38px] cursor-pointer ${
             activeTab === '7days'
-              ? 'bg-[#21409A] text-white shadow-xs font-bold'
-              : 'text-[#10235A] dark:text-slate-300 hover:text-[#21409A]'
+              ? 'bg-[#0F5F62] text-white shadow-xs font-bold'
+              : 'text-[#123234] dark:text-[#B9E2DD] hover:text-[#0F5F62]'
           }`}
         >
-          {language === 'bn' ? '৭ দিনের সূচি' : '7 Days Schedule'}
+          {language === 'bn' ? '৭ দিনের সূচি' : '7 Days'}
         </button>
         <button
           onClick={() => setActiveTab('monthly')}
-          className={`py-2 px-2 font-medium rounded-xl transition-all truncate text-center min-h-[40px] cursor-pointer ${
+          className={`col-span-2 sm:col-span-1 py-2 px-1.5 sm:px-2 font-medium rounded-xl transition-all truncate text-center min-h-[38px] cursor-pointer ${
             activeTab === 'monthly'
-              ? 'bg-[#21409A] text-white shadow-xs font-bold'
-              : 'text-[#10235A] dark:text-slate-300 hover:text-[#21409A]'
+              ? 'bg-[#0F5F62] text-white shadow-xs font-bold'
+              : 'text-[#123234] dark:text-[#B9E2DD] hover:text-[#0F5F62]'
           }`}
         >
-          {language === 'bn' ? 'মাসিক ক্যালেন্ডার' : 'Monthly Calendar'}
+          {language === 'bn' ? 'মাসিক ক্যালেন্ডার' : 'Monthly'}
         </button>
       </div>
+
+      {/* MOSQUES MAP VIEW */}
+      {activeTab === 'mosques' && (
+        <div className="space-y-3 p-3.5 sm:p-4 rounded-3xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] shadow-sm">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-[#10235A] dark:text-white flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD] shrink-0" />
+                <span>{language === 'bn' ? 'বিশ্বব্যাপী নিকটস্থ মসজিদ ও ম্যাপ' : 'Worldwide Mosque Locator & Map'}</span>
+              </h3>
+              <p className="text-[11px] text-[#5E7475] dark:text-[#B9E2DD]/80 mt-0.5">
+                {language === 'bn'
+                  ? 'যেকোনো শহর খুঁজুন বা আপনার আশপাশের লাইভ মসজিদ ও দিকনির্দেশনা দেখুন'
+                  : 'Search any city worldwide or view live nearby mosques and directions'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                onOpenLocationModal();
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#F3FAF9] hover:bg-[#B9E2DD]/40 dark:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] border border-[#D7E9E7] dark:border-[#13545A] text-[11px] font-bold cursor-pointer shrink-0"
+            >
+              {language === 'bn' ? 'লোকেশন পরিবর্তন' : 'Change Location'}
+            </button>
+          </div>
+
+          <WorldwideMosqueMap
+            language={language}
+            location={location}
+            onSelectLocation={onSelectLocation}
+            allowTapToSetLocation={!!onSelectLocation}
+          />
+        </div>
+      )}
 
       {/* TODAY'S VIEW */}
       {activeTab === 'today' && (
         <div className="space-y-4">
           {/* PRAYER CONSISTENCY & CIRCULAR PROGRESS HERO CARD */}
-          <div className="relative overflow-hidden p-4 sm:p-5 rounded-3xl bg-linear-to-br from-white via-[#FDF9F8] to-[#F8E8ED]/50 dark:from-[#142042] dark:via-[#10235A] dark:to-[#0C152E] border border-[#E7D9DE] dark:border-[#24386E] shadow-sm space-y-4">
-            {/* Subtle background glow */}
-            <div className="absolute top-0 right-0 w-36 h-36 bg-emerald-500/10 dark:bg-emerald-400/5 rounded-full blur-2xl pointer-events-none" />
-
+          <div className="relative overflow-hidden p-4 sm:p-5 rounded-3xl bg-linear-to-br from-white via-[#F3FAF9] to-[#B9E2DD]/30 dark:from-[#0C454B] dark:via-[#083B40] dark:to-[#06292D] border border-[#D7E9E7] dark:border-[#13545A] shadow-sm space-y-4">
             <div className="relative flex items-center justify-between gap-3">
               {/* Left: Titles, Motivation and Interactive Waqt Pills */}
               <div className="space-y-1.5 flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#21409A] dark:bg-[#E9B7C3] text-white dark:text-[#10235A] shadow-xs">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#0F5F62] dark:bg-[#B9E2DD] text-white dark:text-[#083B40] shadow-xs shrink-0">
                     <TrendingUp className="h-4 w-4" />
                   </span>
                   <div>
-                    <h3 className="text-sm sm:text-base font-bold text-[#10235A] dark:text-white leading-tight">
+                    <h3 className="text-sm sm:text-base font-bold text-[#123234] dark:text-white leading-tight">
                       {language === 'bn' ? 'আজকের সালাত ধারাবাহিকতা' : "Today's Prayer Consistency"}
                     </h3>
-                    <span className="text-[10px] text-[#6B7280] dark:text-slate-400">
+                    <span className="text-[10px] text-[#5E7475] dark:text-[#B9E2DD]/80">
                       {language === 'bn' ? 'দৈনিক ৫ ওয়াক্ত ফরজ সালাত আদায়ের অগ্রগতি' : "Progress of 5 Daily Obligatory Prayers"}
                     </span>
                   </div>
                 </div>
 
-                <p className="text-xs font-semibold leading-relaxed pt-0.5 text-[#10235A] dark:text-emerald-300">
+                <p className="text-xs font-semibold leading-relaxed pt-0.5 text-[#0F5F62] dark:text-[#B9E2DD]">
                   {prayerProgressPercentage === 100
-                    ? (language === 'bn' ? '🎉 মাশাআল্লাহ! আজকের সব ফরজ সালাত সম্পন্ন করেছেন!' : '🎉 MashaAllah! All 5 obligatory prayers completed today!')
+                    ? (language === 'bn' ? 'মাশাআল্লাহ! আজকের সব ফরজ সালাত সম্পন্ন করেছেন।' : 'MashaAllah! All 5 obligatory prayers completed today.')
                     : prayerProgressPercentage >= 60
-                    ? (language === 'bn' ? '✨ দারুণ একাগ্রতা! বাকি ওয়াক্তগুলো সময়মতো আদায়ের চেষ্টা করুন' : '✨ Great dedication! Strive to complete the remaining prayers on time')
+                    ? (language === 'bn' ? 'দারুণ একাগ্রতা! বাকি ওয়াক্তগুলো সময়মতো আদায়ের চেষ্টা করুন।' : 'Great dedication! Strive to complete remaining prayers on time.')
                     : prayerProgressPercentage > 0
-                    ? (language === 'bn' ? '🌱 আলহামদুলিল্লাহ! সালাতের ধারাবাহিকতা বজায় রাখুন' : '🌱 Alhamdulillah! Keep up your prayer consistency')
-                    : (language === 'bn' ? '⏳ আজকের সালাত আদায় শুরু করে দিনটি বরকতময় করুন' : '⏳ Start today’s prayers to bless your day')}
+                    ? (language === 'bn' ? 'আলহামদুলিল্লাহ! সালাতের ধারাবাহিকতা বজায় রাখুন।' : 'Alhamdulillah! Keep up your prayer consistency.')
+                    : (language === 'bn' ? 'আজকের সালাত আদায় শুরু করে দিনটি বরকতময় করুন।' : 'Start today’s prayers to bless your day.')}
                 </p>
 
                 {/* 5-Waqt Quick Interactive Indicator Chips */}
@@ -570,21 +624,21 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
                         onClick={() => handleToggleWaqtPrayed(w.id as WaqtKey)}
                         className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
                           isDone
-                            ? 'bg-emerald-600 text-white shadow-xs scale-102'
-                            : 'bg-white dark:bg-[#1A284E] text-[#10235A] dark:text-slate-200 border border-[#E7D9DE] dark:border-[#24386E] hover:border-emerald-500/50'
+                            ? 'bg-[#0F5F62] text-white shadow-xs'
+                            : 'bg-white dark:bg-[#083B40] text-[#123234] dark:text-slate-200 border border-[#D7E9E7] dark:border-[#13545A] hover:border-[#0F5F62]/50'
                         }`}
                         title={language === 'bn' ? `${w.label} আদায় পরিবর্তন করুন` : `Toggle ${w.label}`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            isDone ? 'bg-white' : 'bg-slate-300 dark:bg-slate-500'
+                            isDone ? 'bg-white' : 'bg-[#B9E2DD] dark:bg-[#13545A]'
                           }`}
                         />
                         <span>{w.label}</span>
                         {isDone ? (
                           <Check className="w-3 h-3 stroke-[3]" />
                         ) : (
-                          <span className="text-[10px] opacity-40">+</span>
+                          <span className="text-[10px] opacity-50">+</span>
                         )}
                       </button>
                     );
@@ -598,48 +652,33 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
                   className="w-20 h-20 sm:w-22 sm:h-22 -rotate-90 transform"
                   viewBox="0 0 100 100"
                 >
-                  <defs>
-                    <linearGradient
-                      id="prayerProgressGrad"
-                      x1="0%"
-                      y1="0%"
-                      x2="100%"
-                      y2="100%"
-                    >
-                      <stop offset="0%" stopColor="#10B981" />
-                      <stop offset="100%" stopColor="#059669" />
-                    </linearGradient>
-                  </defs>
-                  {/* Background Track */}
                   <circle
                     cx="50"
                     cy="50"
                     r="38"
-                    className="stroke-[#E7D9DE] dark:stroke-[#1E2E5D]"
+                    className="stroke-[#D7E9E7] dark:stroke-[#13545A]"
                     strokeWidth="8"
                     fill="transparent"
                   />
-                  {/* Progress Arc */}
                   <circle
                     cx="50"
                     cy="50"
                     r="38"
-                    stroke="url(#prayerProgressGrad)"
+                    stroke="#0F5F62"
                     strokeWidth="8"
                     strokeDasharray={238.76}
                     strokeDashoffset={238.76 - (prayerProgressPercentage / 100) * 238.76}
                     strokeLinecap="round"
                     fill="transparent"
-                    className="transition-all duration-700 ease-out"
+                    className="transition-all duration-700 ease-out dark:stroke-[#B9E2DD]"
                   />
                 </svg>
 
-                {/* Percentage & Count inside Circular Progress Bar */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
-                  <span className="text-base sm:text-lg font-black font-mono text-[#10235A] dark:text-white tabular-nums leading-none">
+                  <span className="text-base sm:text-lg font-black font-mono text-[#123234] dark:text-white tabular-nums leading-none">
                     {language === 'bn' ? `${toBn(prayerProgressPercentage)}%` : `${prayerProgressPercentage}%`}
                   </span>
-                  <span className="text-[10px] font-bold text-[#6B7280] dark:text-emerald-300 mt-0.5">
+                  <span className="text-[10px] font-bold text-[#0F5F62] dark:text-[#B9E2DD] mt-0.5">
                     {language === 'bn' ? `${toBn(completedPrayersCount)}/৫ ওয়াক্ত` : `${completedPrayersCount}/5 Prayers`}
                   </span>
                 </div>
@@ -647,10 +686,10 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
             </div>
 
             {/* Bottom Footer bar linking to tracker */}
-            <div className="relative flex items-center justify-between pt-2 border-t border-[#E7D9DE]/70 dark:border-[#24386E]/70 text-[11px]">
-              <span className="text-[#6B7280] dark:text-slate-400 font-medium">
+            <div className="relative flex items-center justify-between gap-2 pt-2 border-t border-[#D7E9E7] dark:border-[#13545A] text-[11px]">
+              <span className="text-[#5E7475] dark:text-[#B9E2DD]/80 font-medium">
                 {language === 'bn' ? 'ধারাবাহিকতা স্কোর: ' : 'Consistency Score: '}
-                <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
+                <strong className="text-[#0F5F62] dark:text-[#B9E2DD] font-bold">
                   {completedPrayersCount === 5
                     ? (language === 'bn' ? '১০০% সফল' : '100% Achieved')
                     : (language === 'bn' ? `${toBn(completedPrayersCount * 20)}% অর্জিত` : `${completedPrayersCount * 20}% Done`)}
@@ -662,9 +701,9 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
                   triggerHaptic(15);
                   setActiveTab('tracker');
                 }}
-                className="font-bold text-[#21409A] dark:text-[#E9B7C3] hover:underline flex items-center gap-1 cursor-pointer"
+                className="font-bold text-[#0F5F62] dark:text-[#B9E2DD] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
               >
-                <span>{language === 'bn' ? 'সালাত কাজা ও পূর্ণাঙ্গ চেকলিস্ট' : 'Missed Prayers & Full Checklist'}</span>
+                <span>{language === 'bn' ? 'চেকলিস্ট ও মিস ট্র্যাকার' : 'Checklist & Missed Tracker'}</span>
                 <span>→</span>
               </button>
             </div>
@@ -681,27 +720,20 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
               return (
                 <div
                   key={waqt.id}
-                  className="flex items-center justify-between p-3.5 rounded-2xl bg-white dark:bg-[#142042] border border-[#E7D9DE] dark:border-[#1C2D5A] shadow-2xs hover:border-[#21409A]/40 transition-colors"
+                  className="flex items-center justify-between gap-2.5 p-3 rounded-2xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] shadow-2xs hover:border-[#0F5F62]/40 transition-colors"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#F8E8ED] dark:bg-[#10235A] flex items-center justify-center shrink-0 border border-[#E7D9DE] dark:border-[#24386E]">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="w-9 h-9 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] flex items-center justify-center shrink-0 border border-[#D7E9E7] dark:border-[#13545A]">
                       {waqt.icon}
                     </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-[#10235A] dark:text-white">
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-bold text-[#123234] dark:text-white truncate">
                         {waqt.label}
                       </h4>
-                      <div className="flex items-center gap-2 text-[11px] text-[#6B7280] dark:text-slate-400 mt-0.5">
+                      <div className="text-[11px] text-[#5E7475] dark:text-[#B9E2DD]/80 mt-0.5 truncate">
                         <span>
-                          {language === 'bn' ? 'শুরু: ' : 'Start: '}
-                          <strong className="text-[#21409A] dark:text-[#E9B7C3] font-mono font-semibold">
-                            {formatPrayerTime12h(waqt.startTime, language)}
-                          </strong>
-                        </span>
-                        <span>·</span>
-                        <span>
-                          {language === 'bn' ? 'শেষ: ' : 'End: '}
-                          <strong className="text-[#10235A] dark:text-slate-300 font-mono font-semibold">
+                          {language === 'bn' ? 'শেষ: ' : 'Ends: '}
+                          <strong className="text-[#123234] dark:text-[#F3FAF9] font-mono font-semibold">
                             {formatPrayerTime12h(waqt.endTime, language)}
                           </strong>
                         </span>
@@ -709,52 +741,52 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
-                    <div className="text-right">
-                      <span className="text-base font-bold font-mono tabular-nums text-[#10235A] dark:text-white block">
+                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <div className="text-right min-w-[74px] sm:min-w-[82px]">
+                      <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#0F5F62] dark:text-[#B9E2DD] block whitespace-nowrap">
                         {formatPrayerTime12h(waqt.startTime, language)}
                       </span>
-                      <span className="text-[10px] text-[#6B7280] dark:text-slate-400 block">
-                        {language === 'bn' ? 'ওয়াক্ত শুরু' : 'Waqt Start'}
+                      <span className="text-[10px] text-[#5E7475] dark:text-[#B9E2DD]/70 block">
+                        {language === 'bn' ? 'শুরু' : 'Start'}
                       </span>
                     </div>
 
-                    {/* Quick Mark Completed Button */}
+                    {/* Quick Mark Completed Button - uniform alignment */}
                     <button
                       type="button"
                       onClick={() => handleToggleWaqtPrayed(waqt.id as WaqtKey)}
-                      className={`h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      className={`h-10 min-w-[40px] sm:min-w-[84px] px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                         isPrayed
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'bg-[#F8E8ED] dark:bg-[#10235A] text-[#21409A] dark:text-[#E9B7C3] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-[#E7D9DE] dark:border-[#24386E]'
+                          ? 'bg-[#0F5F62] text-white shadow-2xs'
+                          : 'bg-[#F3FAF9] dark:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] hover:bg-[#B9E2DD]/40 border border-[#D7E9E7] dark:border-[#13545A]'
                       }`}
                       title={language === 'bn' ? `${waqt.label} সালাত আদায় পরিবর্তন করুন` : `Toggle ${waqt.label} prayer`}
                       aria-label={language === 'bn' ? `${waqt.label} আদায়` : `${waqt.label} prayer`}
                     >
                       <CheckCircle2
-                        className={`w-3.5 h-3.5 ${
-                          isPrayed ? 'text-white' : 'text-[#21409A] dark:text-[#E9B7C3]'
+                        className={`w-4 h-4 shrink-0 ${
+                          isPrayed ? 'text-white' : 'text-[#0F5F62] dark:text-[#B9E2DD]'
                         }`}
                       />
                       <span className="hidden sm:inline">
                         {isPrayed
-                          ? (language === 'bn' ? 'আদায়কৃত' : 'Prayed')
-                          : (language === 'bn' ? 'পড়েছি' : 'Mark')}
+                          ? (language === 'bn' ? 'পড়েছি' : 'Prayed')
+                          : (language === 'bn' ? 'আদায়' : 'Mark')}
                       </span>
                     </button>
 
                     <button
                       onClick={() => toggleNotification(waqt.id)}
-                      className={`min-h-[44px] min-w-[36px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                      className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                         isNotified
-                          ? 'text-[#21409A] bg-[#F8E8ED] dark:bg-[#10235A] border border-[#E7D9DE] dark:border-[#24386E]'
-                          : 'text-[#6B7280] hover:bg-[#F8E8ED] dark:hover:bg-[#142042]'
+                          ? 'text-[#0F5F62] bg-[#F3FAF9] dark:bg-[#083B40] dark:text-[#B9E2DD] border border-[#D7E9E7] dark:border-[#13545A]'
+                          : 'text-[#5E7475] hover:bg-[#F3FAF9] dark:hover:bg-[#083B40]'
                       }`}
                       title={language === 'bn' ? 'আযান নোটিফিকেশন চালু/বন্ধ' : 'Toggle Adhan Notification'}
                       aria-label="Notification toggle"
                     >
                       {isNotified ? (
-                        <Bell className="w-4 h-4 fill-current text-[#21409A] dark:text-[#E9B7C3]" />
+                        <Bell className="w-4 h-4 fill-current text-[#0F5F62] dark:text-[#B9E2DD]" />
                       ) : (
                         <BellOff className="w-4 h-4" />
                       )}
@@ -1053,6 +1085,9 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
             </div>
           </div>
 
+          {/* Monthly Namaz Count, Daily Checklist & Qaza Tracker */}
+          <NamazTracker language={language} />
+
           {/* Calculation Method & Asr Selector */}
           <div className="p-3.5 rounded-2xl bg-[#FCFAF8] dark:bg-[#10235A]/50 border border-[#E7D9DE] dark:border-[#1C2D5A] space-y-3 text-xs">
             <div className="flex items-center justify-between">
@@ -1083,14 +1118,14 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-[#10235A] dark:text-slate-300">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#123234] dark:text-slate-300 shrink-0">
                 {language === 'bn' ? 'হিসাবের সংস্থা:' : 'Calculation Authority:'}
               </span>
               <select
                 value={calculationMethod}
                 onChange={(e) => onChangeCalculationMethod(e.target.value)}
-                className="p-1.5 rounded-lg bg-white dark:bg-[#142042] border border-[#E7D9DE] dark:border-[#24386E] text-[#10235A] dark:text-slate-200 cursor-pointer text-xs"
+                className="p-1.5 rounded-lg bg-white dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] text-[#123234] dark:text-slate-200 cursor-pointer text-xs max-w-[200px] sm:max-w-none"
               >
                 <option value="IFB">
                   {language === 'bn' ? 'ইসলামিক ফাউন্ডেশন বাংলাদেশ / করাচী' : 'Islamic Foundation Bangladesh / Karachi'}
@@ -1110,17 +1145,17 @@ export const PrayerSchedule: React.FC<PrayerScheduleProps> = ({
               </select>
             </div>
           </div>
-
-          {/* Direct Daily Checklist & Missed Namaz Section right on Today's Screen */}
-          <div className="pt-2 border-t border-[#E7D9DE] dark:border-[#1C2D5A]">
-            <NamazTracker language={language} />
-          </div>
         </div>
       )}
 
       {/* DEDICATED SALAH CHECKLIST & MONTHLY MISSED TRACKER TAB */}
       {activeTab === 'tracker' && (
         <div className="space-y-4">
+          <DailyPrayerStreakCard
+            language={language}
+            toBn={(num) => (language === 'bn' ? toBn(num) : String(num))}
+            activeWaqt={getCurrentWaqtStatus(new Date(), prayerTimes).currentWaqt}
+          />
           <NamazTracker language={language} />
         </div>
       )}

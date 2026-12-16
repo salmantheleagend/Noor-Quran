@@ -9,7 +9,7 @@ import {
   applyAccessibleTajweed,
   fetchMushafPage,
 } from '../utils/quranPageManager';
-import { stripBismillahPrefix, normalizeQuranArabic, SURAH_LIST } from '../data/quranData';
+import { stripBismillahPrefix, normalizeQuranArabic, cleanIndoPakQuranText, SURAH_LIST } from '../data/quranData';
 import { ArabicFontFamily, AppLanguage } from '../types';
 import { triggerHaptic } from '../utils/audioPlayer';
 import {
@@ -320,23 +320,38 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
     if (currentPageNumber < totalPages) onNextPage();
   };
 
-  // Font styling helper - Ensuring crystal clear Jobor, Jer and Pesh readability with traditional South Asian Indo-Pak Naskh
+  // Font styling helper - Ensuring crystal clear Jobor, Jer, Pesh, Dui Pesh and Jazm readability with authentic Noorani Indo-Pak Nastaleeq
   const getArabicFontFamily = () => {
     switch (selectedFont) {
+      case 'indopak-nastaleeq':
+        return "'IndoPakNastaleeq', 'AlQalamMajeed', 'Scheherazade New', serif";
+      case 'alqalam-majeed':
+        return "'AlQalamMajeed', 'IndoPakNastaleeq', 'Scheherazade New', serif";
+      case 'noorehidayat':
+        return "'Noorehidayat', 'IndoPakNastaleeq', 'AlQalamMajeed', serif";
+      case 'uthmanic-hafs':
+        return "'UthmanicHafs', 'Amiri Quran', 'Scheherazade New', serif";
       case 'scheherazade':
-        return "'Scheherazade New', 'Noto Naskh Arabic', serif";
+        return "'Scheherazade New', 'IndoPakNastaleeq', serif";
       case 'noto-nastaliq':
-        return "'Noto Nastaliq Urdu', 'Scheherazade New', serif";
+        return "'IndoPakNastaleeq', 'Noto Nastaliq Urdu', 'Scheherazade New', serif";
       case 'lateef':
-        return "'Lateef', cursive, serif";
+        return "'Lateef', 'IndoPakNastaleeq', serif";
       case 'amiri':
       case 'amiri-quran':
-        return "'Amiri Quran', 'Amiri', serif";
+        return "'Amiri Quran', 'UthmanicHafs', 'Amiri', serif";
       case 'noto-naskh':
+        return "'Noto Naskh Arabic', 'Scheherazade New', 'Amiri', sans-serif";
       default:
-        return "'Scheherazade New', 'Noto Naskh Arabic', 'Amiri', sans-serif";
+        return "'IndoPakNastaleeq', 'AlQalamMajeed', 'Scheherazade New', serif";
     }
   };
+
+  const useIndoPakScript =
+    mushafEdition !== 'standard' &&
+    selectedFont !== 'uthmanic-hafs' &&
+    selectedFont !== 'amiri-quran' &&
+    selectedFont !== 'amiri';
 
   // Typography settings based on Mushaf edition (scaled responsively for mobile)
   const getEditionTypography = () => {
@@ -347,25 +362,25 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
         return {
           fontSize: `${Math.round(26 * mobileScale * (zoomScale / 100))}px`,
           lineHeight: isMobile ? '2.5' : '2.85',
-          letterSpacing: '0.2px',
+          letterSpacing: '0px',
         };
       case 'nurani_easy':
         return {
           fontSize: `${Math.round(29 * mobileScale * (zoomScale / 100))}px`,
           lineHeight: isMobile ? '2.7' : '3.15',
-          letterSpacing: '0.3px',
+          letterSpacing: '0px',
         };
       case 'indo_pak':
         return {
           fontSize: `${Math.round(28 * mobileScale * (zoomScale / 100))}px`,
           lineHeight: isMobile ? '2.7' : '3.0',
-          letterSpacing: '0.3px',
+          letterSpacing: '0px',
         };
       case 'arabic_only':
         return {
           fontSize: `${Math.round(27 * mobileScale * (zoomScale / 100))}px`,
           lineHeight: isMobile ? '2.6' : '2.9',
-          letterSpacing: '0.25px',
+          letterSpacing: '0px',
         };
       case 'tajweed':
       case 'standard':
@@ -373,7 +388,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
         return {
           fontSize: `${Math.round(26 * mobileScale * (zoomScale / 100))}px`,
           lineHeight: isMobile ? '2.6' : '2.95',
-          letterSpacing: '0.25px',
+          letterSpacing: '0px',
         };
     }
   };
@@ -390,342 +405,340 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
       <div
         key={`mushaf-page-card-${pNum}`}
         id={`mushaf-page-${pNum}`}
-        className="relative w-full max-w-[700px] px-1 sm:px-3 cursor-pointer scroll-mt-16"
+        className="relative w-full max-w-[700px] px-0 sm:px-2 cursor-pointer scroll-mt-16"
         onClick={() => {
           onToggleDistractionFree();
         }}
       >
-        {/* Outer Neat Geometric Border Frame with Clean Background */}
+        {/* Outer Neat Geometric Border Frame with Clean Background (respects dark mode) */}
         <div
-          className={`relative rounded-2xl sm:rounded-3xl transition-all duration-300 shadow-md border-2 border-[#0F5F62]/35 dark:border-[#2DD4BF]/30 p-1 sm:p-1.5 ${
+          className={`relative rounded-2xl sm:rounded-3xl transition-all duration-300 shadow-sm border-2 border-[#0F5F62]/30 dark:border-[#B9E2DD]/30 bg-white dark:bg-[#0B2527] p-1 sm:p-1.5 ${
             colorBlindMode ? 'tajweed-colorblind' : ''
           }`}
-          style={{
-            backgroundColor: '#FFFFFF',
-          }}
         >
-          {/* Inner Geometric Double Border Box with Corner Rosettes */}
-          <div className="relative p-2 sm:p-4 rounded-[16px] sm:rounded-[22px] border border-[#0F5F62]/20 dark:border-[#2DD4BF]/25 bg-white dark:bg-[#0B1536] text-[#111827] dark:text-[#F9FAFB] shadow-inner">
-            {/* 4 Islamic Geometric Corner Rosette Accents */}
-            <span className="absolute top-1.5 left-2 text-[10px] text-[#0F5F62]/40 dark:text-[#2DD4BF]/40 select-none pointer-events-none">❖</span>
-            <span className="absolute top-1.5 right-2 text-[10px] text-[#0F5F62]/40 dark:text-[#2DD4BF]/40 select-none pointer-events-none">❖</span>
-            <span className="absolute bottom-1.5 left-2 text-[10px] text-[#0F5F62]/40 dark:text-[#2DD4BF]/40 select-none pointer-events-none">❖</span>
-            <span className="absolute bottom-1.5 right-2 text-[10px] text-[#0F5F62]/40 dark:text-[#2DD4BF]/40 select-none pointer-events-none">❖</span>
+          {/* Inner Geometric Border Box */}
+          <div className="relative p-3 sm:p-5 rounded-[14px] sm:rounded-[20px] border border-[#0F5F62]/20 dark:border-[#B9E2DD]/25 bg-white dark:bg-[#083B40] text-[#123234] dark:text-[#F3FAF9] min-h-[280px] sm:min-h-[420px] flex flex-col justify-between">
+            {/* Subtle Islamic Corner Rosettes */}
+            <span className="absolute top-1.5 left-2 text-[10px] text-[#0F5F62]/35 dark:text-[#B9E2DD]/35 select-none pointer-events-none">❖</span>
+            <span className="absolute top-1.5 right-2 text-[10px] text-[#0F5F62]/35 dark:text-[#B9E2DD]/35 select-none pointer-events-none">❖</span>
+            <span className="absolute bottom-1.5 left-2 text-[10px] text-[#0F5F62]/35 dark:text-[#B9E2DD]/35 select-none pointer-events-none">❖</span>
+            <span className="absolute bottom-1.5 right-2 text-[10px] text-[#0F5F62]/35 dark:text-[#B9E2DD]/35 select-none pointer-events-none">❖</span>
 
-            {/* Content Container */}
-            <div className="p-1.5 sm:p-3 rounded-xl border border-[#D7E9E7]/80 dark:border-[#1E3A5F] min-h-[440px] sm:min-h-[520px] flex flex-col justify-between">
-              <div>
-                {/* PAGE TOP MARGIN */}
-                <div className="pb-2 mb-2 border-b border-[#E7D9DE] dark:border-[#21409A]/30 flex items-center justify-between text-xs text-[#0F5F62] dark:text-[#B9E2DD]">
-                  {/* Left: Juz Number */}
-                  <div className="font-bold flex items-center gap-1">
-                    <span>
-                      {language === 'bn' ? `পারা ${formatNum(jNum)}` : `Juz ${formatNum(jNum)}`}
-                    </span>
-                    <span className="text-muted-slate text-[10px] font-normal">
-                      ({mushafEdition === 'hafezi_15' && (language === 'bn' ? '১৫ লাইন হাফেজি' : '15-Line Hafezi')}
-                      {mushafEdition === 'tajweed' && (language === 'bn' ? 'কালার তাজবীদ' : 'Tajweed Color')}
-                      {mushafEdition === 'nurani_easy' && (language === 'bn' ? 'নূরানী সহজ পাঠ' : 'Nurani Script')}
-                      {mushafEdition === 'indo_pak' && (language === 'bn' ? 'ইন্দো-পাক মুসহাফ' : 'Indo-Pak Mushaf')}
-                      {mushafEdition === 'arabic_only' && (language === 'bn' ? 'শুধু আরবি মুসহাফ' : 'Arabic-Only Mushaf')}
-                      {mushafEdition === 'standard' && (language === 'bn' ? 'মদিনা উসমানি' : 'Madani Uthmani')})
-                    </span>
-                  </div>
-
-                  {/* Right: Surah Name */}
-                  <div className="font-bold text-[#0F5F62] dark:text-[#2DD4BF]">
-                    {surahMeta
-                      ? (language === 'bn'
-                          ? `সূরা ${surahMeta.nameBangla}`
-                          : `Surah ${SURAH_LIST[surahMeta.number - 1]?.nameEnglish || surahMeta.nameBangla}`)
-                      : (language === 'bn' ? 'পবিত্র কুরআন' : 'Holy Quran')}
-                  </div>
+            <div>
+              {/* PAGE TOP MARGIN */}
+              <div className="pb-2 mb-3 border-b border-[#D7E9E7] dark:border-[#13545A] flex items-center justify-between gap-2 text-xs text-[#0F5F62] dark:text-[#B9E2DD]">
+                <div className="font-bold flex items-center gap-1.5 min-w-0">
+                  <span className="shrink-0">
+                    {language === 'bn' ? `পারা ${formatNum(jNum)}` : `Juz ${formatNum(jNum)}`}
+                  </span>
+                  <span className="text-[#5E7475] dark:text-[#B9E2DD]/75 text-[10px] font-normal truncate">
+                    ({mushafEdition === 'hafezi_15' && (language === 'bn' ? '১৫ লাইন হাফেজি' : '15-Line Hafezi')}
+                    {mushafEdition === 'tajweed' && (language === 'bn' ? 'কালার তাজবীদ' : 'Tajweed Color')}
+                    {mushafEdition === 'nurani_easy' && (language === 'bn' ? 'নূরানী সহজ পাঠ' : 'Nurani Script')}
+                    {mushafEdition === 'indo_pak' && (language === 'bn' ? 'ইন্দো-পাক মুসহাফ' : 'Indo-Pak Mushaf')}
+                    {mushafEdition === 'arabic_only' && (language === 'bn' ? 'শুধু আরবি' : 'Arabic-Only')}
+                    {mushafEdition === 'standard' && (language === 'bn' ? 'মদিনা উসমানি' : 'Madani Uthmani')})
+                  </span>
                 </div>
 
-                {/* PAGE CORE CONTENT */}
-                {pData.ayahs && pData.ayahs.length > 0 ? (
-                  <div className="space-y-4 pt-1">
-                    {/* Render each Surah that appears on this page */}
-                    {(() => {
-                      const sections: { surahNumber: number; ayahs: MushafPageAyah[]; startsOnPage: boolean }[] = [];
-                      pData.ayahs.forEach((ayah) => {
-                        const lastSec = sections[sections.length - 1];
-                        if (lastSec && lastSec.surahNumber === ayah.surahNumber) {
-                          lastSec.ayahs.push(ayah);
-                          if (ayah.numberInSurah === 1) lastSec.startsOnPage = true;
-                        } else {
-                          sections.push({
-                            surahNumber: ayah.surahNumber,
-                            ayahs: [ayah],
-                            startsOnPage: ayah.numberInSurah === 1,
-                          });
-                        }
-                      });
+                <div className="font-bold text-[#0F5F62] dark:text-[#B9E2DD] shrink-0">
+                  {surahMeta
+                    ? (language === 'bn'
+                        ? `সূরা ${surahMeta.nameBangla}`
+                        : `Surah ${SURAH_LIST[surahMeta.number - 1]?.nameEnglish || surahMeta.nameBangla}`)
+                    : (language === 'bn' ? 'পবিত্র কুরআন' : 'Holy Quran')}
+                </div>
+              </div>
 
-                      return sections.map((sec) => {
-                        const sMeta = SURAH_LIST.find((s) => s.number === sec.surahNumber);
-                        const surahNameAr = sec.ayahs[0]?.surahNameArabic || sMeta?.nameArabic || '';
-                        const surahNameBn = sec.ayahs[0]?.surahNameBangla || sMeta?.nameBangla || '';
-                        const isSurahStart = sec.startsOnPage;
+              {/* PAGE CORE CONTENT */}
+              {pData.ayahs && pData.ayahs.length > 0 ? (
+                <div className="space-y-4 pt-1">
+                  {(() => {
+                    const sections: { surahNumber: number; ayahs: MushafPageAyah[]; startsOnPage: boolean }[] = [];
+                    pData.ayahs.forEach((ayah) => {
+                      const lastSec = sections[sections.length - 1];
+                      if (lastSec && lastSec.surahNumber === ayah.surahNumber) {
+                        lastSec.ayahs.push(ayah);
+                        if (ayah.numberInSurah === 1) lastSec.startsOnPage = true;
+                      } else {
+                        sections.push({
+                          surahNumber: ayah.surahNumber,
+                          ayahs: [ayah],
+                          startsOnPage: ayah.numberInSurah === 1,
+                        });
+                      }
+                    });
 
-                        const displayAyahs = sec.surahNumber === 1
-                          ? sec.ayahs.filter((a) => a.numberInSurah !== 1)
-                          : sec.ayahs;
+                    return sections.map((sec) => {
+                      const sMeta = SURAH_LIST.find((s) => s.number === sec.surahNumber);
+                      const rawSurahNameAr = sec.ayahs[0]?.surahNameArabic || sMeta?.nameArabic || '';
+                      // Strip any existing "سورة / سُورَةُ" prefix so we never render "سُورَةُ سُورَةُ ..."
+                      const cleanSurahNameAr = rawSurahNameAr.replace(/^(?:سُورَةُ|سورة)\s*/u, '').trim();
+                      const surahNameBn = sec.ayahs[0]?.surahNameBangla || sMeta?.nameBangla || '';
+                      const isSurahStart = sec.startsOnPage;
 
-                        return (
-                          <div key={`surah-section-${pNum}-${sec.surahNumber}`} className="space-y-3 mb-4">
-                            {/* Surah Header & Separate Bismillah (rendered if Surah begins on this page) */}
-                            {isSurahStart && (
-                              <div className="space-y-2.5 my-3">
-                                {/* 1. Ornate Surah Title Banner */}
-                                <div className="py-2.5 px-4 rounded-2xl bg-linear-to-r from-[#F8E8ED]/90 via-[#F3FAF9] to-[#F8E8ED]/90 dark:from-[#10235A]/80 dark:via-[#0E172E] dark:to-[#10235A]/80 border-2 border-[#E7D9DE] dark:border-[#21409A]/50 text-center shadow-xs">
-                                  <div className="flex items-center justify-between max-w-md mx-auto">
-                                    <span className="text-[11px] sm:text-xs font-bold text-[#21409A] dark:text-[#E9B7C3]">
-                                      {sMeta?.revelationTypeBn || (sMeta?.revelationType === 'Meccan' ? 'মাক্কী' : 'মাদানী')} · {sMeta?.numberOfAyahs || sec.ayahs.length} আয়াত
+                      const displayAyahs = sec.surahNumber === 1
+                        ? sec.ayahs.filter((a) => a.numberInSurah !== 1)
+                        : sec.ayahs;
+
+                      return (
+                        <div key={`surah-section-${pNum}-${sec.surahNumber}`} className="space-y-3 mb-4">
+                          {/* Surah Header & Separate Bismillah */}
+                          {isSurahStart && (
+                            <div className="space-y-2.5 my-2">
+                              {/* 1. Ornate Surah Title Banner (Clean non-squished mobile grid) */}
+                              <div className="py-2.5 px-3.5 rounded-2xl bg-[#F3FAF9] dark:bg-[#0C454B] border border-[#B9E2DD] dark:border-[#13545A] text-center shadow-2xs space-y-1">
+                                <div
+                                  className="text-lg sm:text-xl font-normal text-[#083B40] dark:text-white font-arabic leading-loose"
+                                  style={{ fontFamily: getArabicFontFamily() }}
+                                  dir="rtl"
+                                >
+                                  سُوۡرَةُ {cleanSurahNameAr}
+                                </div>
+                                <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs pt-0.5 border-t border-[#D7E9E7]/80 dark:border-[#13545A]">
+                                  <span className="font-semibold text-[#123234] dark:text-[#F3FAF9]">
+                                    {language === 'bn' ? `সূরা ${surahNameBn}` : `Surah ${sMeta?.nameEnglish || surahNameBn}`}
+                                  </span>
+                                  <span className="font-bold text-[#0F5F62] dark:text-[#B9E2DD] font-mono">
+                                    {language === 'bn'
+                                      ? `${sMeta?.revelationTypeBn || (sMeta?.revelationType === 'Meccan' ? 'মাক্কী' : 'মাদানী')} · ${formatNum(sMeta?.numberOfAyahs || sec.ayahs.length)} আয়াত`
+                                      : `${sMeta?.revelationType || ''} · ${sMeta?.numberOfAyahs || sec.ayahs.length} Ayahs`}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* 2. DEDICATED SEPARATE BISMILLAH BANNER */}
+                              {sec.surahNumber !== 9 ? (
+                                <div className="py-2.5 px-3.5 rounded-2xl bg-[#F3FAF9]/50 dark:bg-[#0C454B]/50 border border-[#D7E9E7] dark:border-[#13545A] text-center shadow-2xs">
+                                  <p
+                                    className="text-2xl sm:text-3xl font-normal text-[#123234] dark:text-white font-arabic tracking-normal select-text leading-loose py-0.5"
+                                    style={{ fontFamily: getArabicFontFamily() }}
+                                    dir="rtl"
+                                  >
+                                    {useIndoPakScript
+                                      ? 'بِسۡمِ اللهِ الرَّحۡمٰنِ الرَّحِيۡمِ'
+                                      : normalizeQuranArabic('بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ')}
+                                  </p>
+
+                                  <div className="pt-1.5 mt-1 border-t border-[#D7E9E7]/60 dark:border-[#13545A] flex flex-wrap items-center justify-center gap-2.5 text-xs text-[#0F5F62] dark:text-[#B9E2DD]">
+                                    <span className="text-[11px] text-[#5E7475] dark:text-[#B9E2DD]/85 font-bengali">
+                                      {language === 'bn' ? 'পরম করুণাময়, অতি দয়ালু আল্লাহর নামে।' : 'In the name of Allah, the Entirely Merciful, the Especially Merciful.'}
                                     </span>
-                                    <span className="text-base sm:text-lg font-bold text-[#10235A] dark:text-white font-arabic">
-                                      سُورَةُ {surahNameAr}
-                                    </span>
-                                    <span className="text-[11px] sm:text-xs font-semibold text-[#10235A] dark:text-[#E9B7C3]">
-                                      {language === 'bn' ? `সূরা ${surahNameBn}` : `Surah ${sMeta?.nameEnglish || surahNameBn}`}
-                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        triggerHaptic(15);
+                                        onPlayAyah({ surahNumber: 1, numberInSurah: 1 } as any);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] hover:bg-[#B9E2DD]/30 text-[#0F5F62] dark:text-[#B9E2DD] font-semibold cursor-pointer transition-colors shadow-2xs"
+                                      title={language === 'bn' ? 'বিসমিল্লাহ্ তেলাওয়াত শুনুন' : 'Listen Bismillah'}
+                                    >
+                                      <Volume2 className="w-3 h-3" />
+                                      <span>{language === 'bn' ? 'তেলাওয়াত' : 'Recite'}</span>
+                                    </button>
                                   </div>
                                 </div>
+                              ) : (
+                                <div className="my-2 py-2 px-3 rounded-xl bg-[#F3FAF9] dark:bg-[#0C454B] border border-[#B9E2DD] dark:border-[#13545A] text-center">
+                                  <p className="text-[11px] text-[#0F5F62] dark:text-[#B9E2DD] font-medium">
+                                    {language === 'bn'
+                                      ? 'কুরআনিক বিধান অনুযায়ী সূরা আত-তাওবাহ্-এর শুরুতে বিসমিল্লাহ্ পাঠ করা হয় না।'
+                                      : 'By Quranic consensus, Bismillah is not recited at the beginning of Surah At-Tawbah.'}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          )}
 
-                                {/* 2. DEDICATED SEPARATE BISMILLAH BANNER */}
-                                {sec.surahNumber !== 9 ? (
-                                  <div className="py-3 px-4 rounded-2xl bg-white dark:bg-[#10235A]/60 border border-[#E7D9DE] dark:border-[#21409A]/40 text-center shadow-2xs group relative">
-                                    <div className="flex items-center justify-center gap-3 text-[10px] sm:text-xs text-[#21409A] dark:text-[#E9B7C3] font-bold mb-1">
-                                      <span className="w-10 sm:w-16 h-px bg-linear-to-r from-transparent to-[#21409A]/50 dark:to-[#E9B7C3]/50" />
-                                      <span className="px-2.5 py-0.5 rounded-full bg-[#F8E8ED] dark:bg-[#10235A] border border-[#E7D9DE] dark:border-[#21409A]/50 font-bold">
-                                        {language === 'bn' ? 'বিসমিল্লাহির রাহমানির রাহিম' : 'In the Name of Allah'}
-                                      </span>
-                                      <span className="w-10 sm:w-16 h-px bg-linear-to-l from-transparent to-[#21409A]/50 dark:to-[#E9B7C3]/50" />
-                                    </div>
+                          {/* Continuous Sacred Arabic Ayahs Flow */}
+                          <div
+                            className="text-justify leading-loose font-arabic select-text font-normal"
+                            dir="rtl"
+                            style={{
+                              fontFamily: getArabicFontFamily(),
+                              fontSize: editionTypo.fontSize,
+                              lineHeight: editionTypo.lineHeight,
+                              letterSpacing: editionTypo.letterSpacing,
+                              textAlignLast: 'center',
+                            }}
+                          >
+                            {displayAyahs.map((ayah) => {
+                              const ayahKey = `${ayah.surahNumber}_${ayah.numberInSurah}`;
+                              const isPlayingThis = playingAyahKey === ayahKey && isPlaying;
 
-                                    <p
-                                      className="text-2xl sm:text-3xl font-bold text-[#10235A] dark:text-white font-arabic tracking-normal select-text leading-loose py-1"
-                                      style={{ fontFamily: getArabicFontFamily() }}
-                                      dir="rtl"
-                                    >
-                                      بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                                    </p>
+                              return (
+                                <span
+                                  key={ayahKey}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    triggerHaptic(15);
+                                    setSelectedAyahForMeaning(ayah);
+                                  }}
+                                  className={`inline transition-all duration-200 rounded-md cursor-pointer ${
+                                    isPlayingThis
+                                      ? 'bg-[#0F5F62]/15 dark:bg-[#B9E2DD]/20 text-[#0F5F62] dark:text-[#F3FAF9] px-1 py-0.5 rounded-lg shadow-xs ring-1 ring-[#0F5F62]/30'
+                                      : ''
+                                  }`}
+                                  title={language === 'bn' ? `আয়াত ${ayah.numberInSurah} (অর্থ দেখতে ট্যাপ করুন)` : `Verse ${ayah.numberInSurah} (Tap for translation)`}
+                                >
+                                  {(() => {
+                                    const hasIndoPak = useIndoPakScript && !!ayah.textIndoPak;
+                                    const sourceText = hasIndoPak ? ayah.textIndoPak! : ayah.textArabic;
+                                    let textAr = hasIndoPak
+                                      ? cleanIndoPakQuranText(stripBismillahPrefix(sourceText))
+                                      : normalizeQuranArabic(stripBismillahPrefix(sourceText));
+                                    if (/^[\s\uFEFF\u200B\u200C]*بِ?س[ْۡ]?مِ?/u.test(textAr)) {
+                                      textAr = hasIndoPak
+                                        ? cleanIndoPakQuranText(stripBismillahPrefix(textAr))
+                                        : normalizeQuranArabic(stripBismillahPrefix(textAr));
+                                    }
+                                    const tajweedAr = showTajweed ? applyAccessibleTajweed(textAr, hasIndoPak) : undefined;
 
-                                    {/* Translation & Dedicated Bismillah Audio Recitation */}
-                                    <div className="pt-1.5 mt-1 border-t border-[#E7D9DE]/60 dark:border-[#21409A]/30 flex flex-wrap items-center justify-center gap-3 text-xs text-[#21409A] dark:text-[#E9B7C3]">
-                                      <span className="text-[11px] text-slate-600 dark:text-slate-300 font-bengali">
-                                        {language === 'bn' ? 'পরম করুণাময়, অতি দয়ালু আল্লাহর নামে শুরু করছি।' : 'In the name of Allah, the Entirely Merciful, the Especially Merciful.'}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          triggerHaptic(15);
-                                          onPlayAyah({ surahNumber: 1, numberInSurah: 1 } as any);
-                                        }}
-                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F8E8ED] dark:bg-[#10235A] hover:bg-[#E9B7C3]/30 text-[#10235A] dark:text-[#E9B7C3] font-semibold cursor-pointer transition-colors shadow-2xs"
-                                        title={language === 'bn' ? 'বিসমিল্লাহ্ তেলাওয়াত শুনুন' : 'Listen Bismillah'}
-                                      >
-                                        <Volume2 className="w-3 h-3" />
-                                        <span>{language === 'bn' ? 'তেলাওয়াত' : 'Recite'}</span>
-                                      </button>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="my-2 py-2 px-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 text-center">
-                                    <p className="text-[11px] text-amber-800 dark:text-amber-200 font-medium">
-                                      {language === 'bn'
-                                        ? 'কুরআনিক বিধান অনুযায়ী সূরা আত-তাওবাহ্-এর শুরুতে বিসমিল্লাহ্ পাঠ করা হয় না।'
-                                        : 'By Quranic consensus, Bismillah is not recited at the beginning of Surah At-Tawbah.'}
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-                            )}
+                                    if (showTajweed && tajweedAr) {
+                                      return (
+                                        <span
+                                          className="inline tajweed-container select-text font-normal"
+                                          dangerouslySetInnerHTML={{
+                                            __html: tajweedAr,
+                                          }}
+                                        />
+                                      );
+                                    }
+                                    return <span className="inline select-text font-normal">{textAr}</span>;
+                                  })()}
 
-                            {/* Continuous Sacred Arabic Ayahs Flow */}
-                            <div
-                              className="text-justify leading-loose font-arabic select-text font-semibold"
-                              dir="rtl"
-                              style={{
-                                fontFamily: getArabicFontFamily(),
-                                fontSize: editionTypo.fontSize,
-                                lineHeight: editionTypo.lineHeight,
-                                letterSpacing: editionTypo.letterSpacing,
-                                textAlignLast: 'center',
-                              }}
-                            >
-                              {displayAyahs.map((ayah) => {
-                                const ayahKey = `${ayah.surahNumber}_${ayah.numberInSurah}`;
-                                const isPlayingThis = playingAyahKey === ayahKey && isPlaying;
-
-                                return (
+                                  {/* Circular Ayah End Mark with Number */}
                                   <span
-                                    key={ayahKey}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      triggerHaptic(15);
-                                      setSelectedAyahForMeaning(ayah);
-                                    }}
-                                    className={`inline transition-all duration-200 rounded-md cursor-pointer ${
-                                      isPlayingThis
-                                        ? 'bg-[#0F5F62]/15 dark:bg-[#B9E2DD]/20 text-[#0F5F62] dark:text-[#E6F3F2] px-1 py-0.5 rounded-lg shadow-xs ring-1 ring-[#0F5F62]/30'
-                                        : 'hover:bg-[#F8E8ED]/50 dark:hover:bg-[#10235A]/40'
-                                    }`}
-                                    title={language === 'bn' ? `আয়াত ${ayah.numberInSurah} (অর্থ দেখতে ট্যাপ করুন)` : `Verse ${ayah.numberInSurah} (Tap for translation)`}
+                                    className="inline-flex items-center justify-center mx-1.5 align-middle select-none"
+                                    dir="ltr"
                                   >
-                                    {(() => {
-                                      let textAr = normalizeQuranArabic(stripBismillahPrefix(ayah.textArabic));
-                                      if (/^[\s\uFEFF\u200B\u200C]*بِ?سْ?مِ?/u.test(textAr)) {
-                                        textAr = normalizeQuranArabic(stripBismillahPrefix(textAr));
-                                      }
-                                      const tajweedAr = showTajweed ? applyAccessibleTajweed(textAr) : undefined;
-
-                                      if (showTajweed && tajweedAr) {
-                                        return (
-                                          <span
-                                            className="inline tajweed-container select-text font-semibold"
-                                            dangerouslySetInnerHTML={{
-                                              __html: tajweedAr,
-                                            }}
-                                          />
-                                        );
-                                      }
-                                      return <span className="inline select-text font-semibold">{textAr}</span>;
-                                    })()}
-
-                                    {/* Circular Ayah End Mark with Number */}
                                     <span
-                                      className="inline-flex items-center justify-center mx-1.5 align-middle select-none"
-                                      dir="ltr"
+                                      className="relative inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 text-[11px] sm:text-xs font-semibold rounded-full border border-[#0F5F62]/60 dark:border-[#B9E2DD]/70 bg-white dark:bg-[#0C454B] text-[#0F5F62] dark:text-[#B9E2DD] select-none shadow-2xs cursor-pointer hover:scale-110 transition-transform"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        triggerHaptic(20);
+                                        setSelectedAyahForMeaning(ayah);
+                                      }}
                                     >
-                                      <span
-                                        className="relative inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 text-[11px] sm:text-xs font-semibold rounded-full border border-[#21409A]/60 dark:border-[#E9B7C3]/70 bg-white/70 dark:bg-[#10235A]/70 select-none shadow-2xs cursor-pointer hover:scale-110 transition-transform"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          triggerHaptic(20);
-                                          setSelectedAyahForMeaning(ayah);
-                                        }}
-                                      >
-                                        {formatNum(ayah.numberInSurah)}
-                                      </span>
+                                      {formatNum(ayah.numberInSurah)}
                                     </span>
                                   </span>
-                                );
-                              })}
-                            </div>
+                                </span>
+                              );
+                            })}
                           </div>
-                        );
-                      });
-                    })()}
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              ) : (
+                <div className="py-12 px-4 text-center space-y-3 my-auto">
+                  <div className="w-11 h-11 rounded-2xl bg-[#F3FAF9] dark:bg-[#0C454B] border border-[#B9E2DD] dark:border-[#13545A] text-[#0F5F62] dark:text-[#B9E2DD] flex items-center justify-center mx-auto shadow-xs">
+                    <AlertCircle className="w-5 h-5" />
                   </div>
-                ) : (
-                  <div className="py-16 px-4 text-center space-y-3.5 my-auto">
-                    <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto shadow-xs">
-                      <AlertCircle className="w-6 h-6" />
-                    </div>
-                    <div className="space-y-1">
-                      <h4 className="text-sm font-bold text-[#10235A] dark:text-white">
-                        {language === 'bn'
-                          ? `পৃষ্ঠা ${formatNum(pNum)}-এর তথ্য লোড করা সম্ভব হয়নি`
-                          : `Could not load page ${formatNum(pNum)}`}
-                      </h4>
-                      <p className="text-xs text-[#6B7280] dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
-                        {language === 'bn'
-                          ? 'ইন্টারনেট সংযোগ নিশ্চিত করে পুনরায় চেষ্টা করুন।'
-                          : 'Please ensure your internet connection is active and retry.'}
-                      </p>
-                    </div>
+                  <div className="space-y-1">
+                    <h4 className="text-sm font-bold text-[#123234] dark:text-white">
+                      {language === 'bn'
+                        ? `পৃষ্ঠা ${formatNum(pNum)}-এর তথ্য লোড করা সম্ভব হয়নি`
+                        : `Could not load page ${formatNum(pNum)}`}
+                    </h4>
+                    <p className="text-xs text-[#5E7475] dark:text-[#B9E2DD]/75 max-w-sm mx-auto leading-relaxed">
+                      {language === 'bn'
+                        ? 'ইন্টারনেট সংযোগ নিশ্চিত করে পুনরায় চেষ্টা করুন।'
+                        : 'Please ensure your internet connection is active and retry.'}
+                    </p>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+            </div>
 
-              {/* PAGE BOTTOM MARGIN */}
-              <div className="pt-2 mt-2 border-t border-[#E7D9DE] dark:border-[#21409A]/30 flex items-center justify-between text-xs text-[#10235A] dark:text-[#E9B7C3]">
-                {isPaginatedView ? (
-                  <>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handlePrev();
-                      }}
-                      disabled={pNum <= 1}
-                      className="p-1 sm:px-2.5 sm:py-1 rounded-xl hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center gap-1 cursor-pointer font-semibold"
-                      title={language === 'bn' ? 'পূর্ববর্তী পৃষ্ঠা' : 'Previous Page'}
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                      <span className="hidden sm:inline">{language === 'bn' ? 'পূর্ববর্তী' : 'Previous'}</span>
-                    </button>
+            {/* PAGE BOTTOM MARGIN */}
+            <div className="pt-2.5 mt-3 border-t border-[#D7E9E7] dark:border-[#13545A] flex items-center justify-between gap-2 text-xs text-[#0F5F62] dark:text-[#B9E2DD]">
+              {isPaginatedView ? (
+                <>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePrev();
+                    }}
+                    disabled={pNum <= 1}
+                    className="min-h-[38px] px-2.5 py-1 rounded-xl hover:bg-[#F3FAF9] dark:hover:bg-[#0C454B] disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center gap-1 cursor-pointer font-semibold"
+                    title={language === 'bn' ? 'পূর্ববর্তী পৃষ্ঠা' : 'Previous Page'}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                    <span>{language === 'bn' ? 'পূর্ববর্তী' : 'Prev'}</span>
+                  </button>
 
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setJumpModalTab('page');
-                      }}
-                      className="px-3 py-1 rounded-full bg-white/80 dark:bg-[#10235A]/80 border border-[#E7D9DE] dark:border-[#21409A]/40 font-mono font-bold cursor-pointer hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] transition-colors shadow-2xs flex items-center gap-1.5"
-                      title={language === 'bn' ? 'পৃষ্ঠা পরিবর্তন করুন' : 'Change Page'}
-                    >
-                      <span>{language === 'bn' ? 'পৃষ্ঠা' : 'Page'}</span>
-                      <span className="text-[#21409A] dark:text-[#E9B7C3]">
-                        {formatNum(pNum)}
-                      </span>
-                      <span className="text-[#E7D9DE]">/</span>
-                      <span className="text-muted-slate">{formatNum(totalPages)}</span>
-                    </div>
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setJumpModalTab('page');
+                    }}
+                    className="min-h-[36px] px-3 py-1 rounded-full bg-[#F3FAF9] dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] font-mono font-bold cursor-pointer hover:border-[#0F5F62]/40 transition-colors shadow-2xs flex items-center gap-1.5"
+                    title={language === 'bn' ? 'পৃষ্ঠা পরিবর্তন করুন' : 'Change Page'}
+                  >
+                    <span>{language === 'bn' ? 'পৃষ্ঠা' : 'Page'}</span>
+                    <span className="text-[#0F5F62] dark:text-[#B9E2DD]">
+                      {formatNum(pNum)}
+                    </span>
+                    <span className="text-[#5E7475]">/</span>
+                    <span className="text-[#5E7475] dark:text-[#B9E2DD]/70">{formatNum(totalPages)}</span>
+                  </div>
 
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleNext();
-                      }}
-                      disabled={pNum >= totalPages}
-                      className="p-1 sm:px-2.5 sm:py-1 rounded-xl hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center gap-1 cursor-pointer font-semibold"
-                      title={language === 'bn' ? 'পরবর্তী পৃষ্ঠা' : 'Next Page'}
-                    >
-                      <span className="hidden sm:inline">{language === 'bn' ? 'পরবর্তী' : 'Next'}</span>
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <div className="font-semibold text-[11px] opacity-75">
-                      {surahMeta ? (language === 'bn' ? `সূরা ${surahMeta.nameBangla}` : `Surah ${surahMeta.nameBangla}`) : ''}
-                    </div>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNext();
+                    }}
+                    disabled={pNum >= totalPages}
+                    className="min-h-[38px] px-2.5 py-1 rounded-xl hover:bg-[#F3FAF9] dark:hover:bg-[#0C454B] disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center gap-1 cursor-pointer font-semibold"
+                    title={language === 'bn' ? 'পরবর্তী পৃষ্ঠা' : 'Next Page'}
+                  >
+                    <span>{language === 'bn' ? 'পরবর্তী' : 'Next'}</span>
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="font-semibold text-[11px] text-[#5E7475] dark:text-[#B9E2DD]/80 truncate">
+                    {surahMeta ? (language === 'bn' ? `সূরা ${surahMeta.nameBangla}` : `Surah ${SURAH_LIST[surahMeta.number - 1]?.nameEnglish || surahMeta.nameBangla}`) : ''}
+                  </div>
 
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setJumpModalTab('page');
-                      }}
-                      className="px-3.5 py-1 rounded-full bg-white/80 dark:bg-[#10235A]/80 border border-[#E7D9DE] dark:border-[#21409A]/40 font-mono font-bold cursor-pointer hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] transition-colors shadow-2xs flex items-center gap-1.5"
-                      title={language === 'bn' ? 'পৃষ্ঠা নির্বাচন' : 'Select Page'}
-                    >
-                      <span>{language === 'bn' ? 'পৃষ্ঠা' : 'Page'}</span>
-                      <span className="text-[#21409A] dark:text-[#E9B7C3]">
-                        {formatNum(pNum)}
-                      </span>
-                      <span className="text-[#E7D9DE]">/</span>
-                      <span className="text-muted-slate">{formatNum(totalPages)}</span>
-                    </div>
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setJumpModalTab('page');
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-full bg-[#F3FAF9] dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] font-mono font-bold cursor-pointer hover:border-[#0F5F62]/40 transition-colors shadow-2xs flex items-center gap-1.5 shrink-0"
+                    title={language === 'bn' ? 'পৃষ্ঠা নির্বাচন' : 'Select Page'}
+                  >
+                    <span>{language === 'bn' ? 'পৃষ্ঠা' : 'Page'}</span>
+                    <span className="text-[#0F5F62] dark:text-[#B9E2DD]">
+                      {formatNum(pNum)}
+                    </span>
+                    <span className="text-[#5E7475]">/</span>
+                    <span className="text-[#5E7475] dark:text-[#B9E2DD]/70">{formatNum(totalPages)}</span>
+                  </div>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        triggerHaptic(15);
-                        if (pData.ayahs && pData.ayahs[0]) {
-                          onPlayAyah(pData.ayahs[0]);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] text-[#21409A] dark:text-[#E9B7C3] transition-colors font-semibold cursor-pointer"
-                      title={language === 'bn' ? 'এই পৃষ্ঠা শুনুন' : 'Play this page'}
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span className="text-[11px]">{language === 'bn' ? 'শুনুন' : 'Play'}</span>
-                    </button>
-                  </>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic(15);
+                      if (pData.ayahs && pData.ayahs[0]) {
+                        onPlayAyah(pData.ayahs[0]);
+                      }
+                    }}
+                    className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#F3FAF9] dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] hover:bg-[#B9E2DD]/30 text-[#0F5F62] dark:text-[#B9E2DD] transition-colors font-semibold cursor-pointer shrink-0"
+                    title={language === 'bn' ? 'এই পৃষ্ঠা শুনুন' : 'Play this page'}
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    <span className="text-[11px]">{language === 'bn' ? 'শুনুন' : 'Play'}</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -736,13 +749,13 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
   return (
     <div
       className={`relative w-full flex flex-col items-center select-none transition-all duration-200 ${
-        isDistractionFree ? 'fixed inset-0 z-40 bg-[#F3FAF9] dark:bg-[#083B40] overflow-y-auto pt-2 pb-6' : ''
+        isDistractionFree ? 'fixed inset-0 z-[60] bg-[#F3FAF9] dark:bg-[#083B40] overflow-y-auto pt-3 pb-8 px-2' : ''
       }`}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
       {/* =========================================================================
-          TOP MUSHAF CONTROL BAR (Smoothly hides in distraction-free mode)
+          TOP MUSHAF CONTROL BAR (Balanced 2-row card, zero overflow on 360px)
           ========================================================================= */}
       <AnimatePresence>
         {!isDistractionFree && (
@@ -751,137 +764,216 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.18 }}
-            className="w-full max-w-3xl mb-2 px-2 sm:px-4"
+            className="w-full max-w-[700px] mb-3 px-0 sm:px-2"
           >
-            <div className="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-2xl bg-white/90 dark:bg-[#10235A]/60 border border-[#E7D9DE] dark:border-[#21409A]/40 backdrop-blur-xs shadow-2xs text-xs text-[#10235A] dark:text-[#E9B7C3]">
-              {/* Quick Jump Triggers */}
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setJumpModalTab('page')}
-                  className="px-2.5 py-1.5 rounded-xl bg-[#F8E8ED] dark:bg-[#10235A] border border-[#E7D9DE] dark:border-[#21409A]/50 font-bold hover:bg-[#E9B7C3]/30 transition-colors flex items-center gap-1 cursor-pointer"
-                  title={language === 'bn' ? 'পৃষ্ঠা নির্বাচন' : 'Select Page'}
-                >
-                  <Search className="w-3.5 h-3.5 text-[#21409A] dark:text-[#E9B7C3]" />
-                  <span>{language === 'bn' ? `পৃষ্ঠা ${formatNum(visiblePage)}` : `Page ${formatNum(visiblePage)}`}</span>
-                </button>
+            <div className="p-2.5 rounded-2xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] shadow-2xs text-xs text-[#123234] dark:text-[#F3FAF9] space-y-2">
+              {/* Row 1: Page / Juz quick triggers & Scroll vs Page mode switcher */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <button
+                    onClick={() => setJumpModalTab('page')}
+                    className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] font-bold hover:border-[#0F5F62]/40 transition-colors flex items-center gap-1.5 cursor-pointer text-[#0F5F62] dark:text-[#B9E2DD] shrink-0"
+                    title={language === 'bn' ? 'পৃষ্ঠা নির্বাচন' : 'Select Page'}
+                  >
+                    <Search className="w-3.5 h-3.5 shrink-0" />
+                    <span>{language === 'bn' ? `পৃষ্ঠা ${formatNum(visiblePage)}` : `Page ${formatNum(visiblePage)}`}</span>
+                  </button>
 
-                <button
-                  onClick={() => setJumpModalTab('juz')}
-                  className="px-2.5 py-1.5 rounded-xl hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] transition-colors cursor-pointer"
-                  title={language === 'bn' ? 'পারা নির্বাচন' : 'Select Juz'}
-                >
-                  {language === 'bn' ? `পারা ${formatNum(getJuzForPage(visiblePage))}` : `Juz ${formatNum(getJuzForPage(visiblePage))}`}
-                </button>
+                  <button
+                    onClick={() => setJumpModalTab('juz')}
+                    className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] font-semibold hover:border-[#0F5F62]/40 transition-colors cursor-pointer text-[#123234] dark:text-[#F3FAF9] shrink-0"
+                    title={language === 'bn' ? 'পারা নির্বাচন' : 'Select Juz'}
+                  >
+                    {language === 'bn' ? `পারা ${formatNum(getJuzForPage(visiblePage))}` : `Juz ${formatNum(getJuzForPage(visiblePage))}`}
+                  </button>
+                </div>
 
-                {/* Scroll System Switcher: Continuous Scroll vs Paginated Single Page */}
-                <div className="flex items-center p-0.5 rounded-xl bg-[#F8E8ED] dark:bg-[#10235A] border border-[#E7D9DE] dark:border-[#21409A]/40 text-xs ml-1">
+                {/* Scroll System Switcher */}
+                <div className="flex items-center p-0.5 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] text-[11px] shrink-0">
                   <button
                     onClick={() => handleToggleScrollMode('continuous')}
-                    className={`px-2 py-1 rounded-lg font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                    className={`min-h-[32px] px-2 sm:px-2.5 py-1 rounded-lg font-bold transition-all flex items-center gap-1 cursor-pointer ${
                       scrollMode === 'continuous'
-                        ? 'bg-[#21409A] text-white shadow-2xs'
-                        : 'text-[#10235A] dark:text-[#E9B7C3] hover:text-[#21409A]'
+                        ? 'bg-[#0F5F62] text-white shadow-2xs'
+                        : 'text-[#123234] dark:text-[#B9E2DD] hover:text-[#0F5F62]'
                     }`}
-                    title={language === 'bn' ? 'ধারাবাহিক স্ক্রোল মোড (Quran.com স্টাইল)' : 'Continuous Scroll Mode'}
+                    title={language === 'bn' ? 'ধারাবাহিক স্ক্রোল মোড' : 'Continuous Scroll Mode'}
                   >
-                    <ScrollText className="w-3.5 h-3.5" />
-                    <span className="hidden xs:inline">{language === 'bn' ? 'স্ক্রোল' : 'Scroll'}</span>
+                    <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                    <span>{language === 'bn' ? 'স্ক্রোল' : 'Scroll'}</span>
                   </button>
 
                   <button
                     onClick={() => handleToggleScrollMode('paginated')}
-                    className={`px-2 py-1 rounded-lg font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                    className={`min-h-[32px] px-2 sm:px-2.5 py-1 rounded-lg font-bold transition-all flex items-center gap-1 cursor-pointer ${
                       scrollMode === 'paginated'
-                        ? 'bg-[#21409A] text-white shadow-2xs'
-                        : 'text-[#10235A] dark:text-[#E9B7C3] hover:text-[#21409A]'
+                        ? 'bg-[#0F5F62] text-white shadow-2xs'
+                        : 'text-[#123234] dark:text-[#B9E2DD] hover:text-[#0F5F62]'
                     }`}
                     title={language === 'bn' ? 'একক পৃষ্ঠা মোড (পাতা উল্টানো)' : 'Single Page Flip'}
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span className="hidden xs:inline">{language === 'bn' ? 'পাতা' : 'Page'}</span>
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>{language === 'bn' ? 'পাতা' : 'Page'}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Center/Right Controls */}
-              <div className="flex items-center gap-1 ml-auto">
-                {/* Audio: Play page */}
-                <button
-                  onClick={() => {
-                    triggerHaptic(20);
-                    onPlayCurrentPage();
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-[#21409A] text-white hover:bg-[#10235A] transition-all flex items-center gap-1 cursor-pointer shadow-2xs font-semibold"
-                  title={language === 'bn' ? 'এই পৃষ্ঠার তিলাওয়াত শুনুন' : 'Play recitation of this page'}
-                >
-                  {isPlaying ? (
-                    <>
-                      <Pause className="w-3.5 h-3.5 fill-current" />
-                      <span className="hidden xs:inline">{language === 'bn' ? 'বিরতি' : 'Pause'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span className="hidden xs:inline">{language === 'bn' ? 'পৃষ্ঠা শুনুন' : 'Play Page'}</span>
-                    </>
-                  )}
-                </button>
-
-                {/* Bookmark page */}
-                <button
-                  onClick={() => {
-                    triggerHaptic(15);
-                    onToggleBookmark();
-                  }}
-                  className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
-                    isBookmarked
-                      ? 'bg-[#21409A] text-white border-[#21409A]'
-                      : 'border-[#E7D9DE] dark:border-[#21409A]/40 text-[#21409A] dark:text-[#E9B7C3] hover:bg-[#F8E8ED] dark:hover:bg-[#10235A]'
-                  }`}
-                  title={language === 'bn' ? 'বুকমার্ক' : 'Bookmark'}
-                >
-                  <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
-                </button>
-
-                {/* Zoom Controls */}
-                <div className="flex items-center border border-[#E7D9DE] dark:border-[#21409A]/40 rounded-xl overflow-hidden bg-[#F8E8ED]/50 dark:bg-[#10235A]/50">
+              {/* Row 2: Play Page, Tajweed Guide Toggle, Zoom, Fullscreen */}
+              <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-[#D7E9E7]/70 dark:border-[#13545A]">
+                <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => {
-                      triggerHaptic(10);
-                      setZoomScale((z) => Math.max(85, z - 8));
+                      triggerHaptic(20);
+                      onPlayCurrentPage();
                     }}
-                    className="p-1.5 hover:bg-[#E9B7C3]/30 transition-colors cursor-pointer"
-                    title={language === 'bn' ? 'জুম কমান' : 'Zoom Out'}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#0F5F62] text-white hover:bg-[#083B40] transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs font-bold text-[11px] shrink-0"
+                    title={language === 'bn' ? 'এই পৃষ্ঠার তিলাওয়াত শুনুন' : 'Play recitation of this page'}
                   >
-                    <ZoomOut className="w-3.5 h-3.5" />
+                    {isPlaying ? (
+                      <>
+                        <Pause className="w-3.5 h-3.5 fill-current" />
+                        <span>{language === 'bn' ? 'বিরতি' : 'Pause'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>{language === 'bn' ? 'পৃষ্ঠা শুনুন' : 'Play Page'}</span>
+                      </>
+                    )}
                   </button>
-                  <span className="text-[10px] font-mono px-1 font-semibold">
-                    {zoomScale}%
-                  </span>
+
+                  {/* Collapsible Tajweed Legend Toggle cleanly integrated inside top bar */}
                   <button
+                    type="button"
                     onClick={() => {
-                      triggerHaptic(10);
-                      setZoomScale((z) => Math.min(145, z + 8));
+                      triggerHaptic(15);
+                      setIsLegendOpen((prev) => !prev);
                     }}
-                    className="p-1.5 hover:bg-[#E9B7C3]/30 transition-colors cursor-pointer"
-                    title={language === 'bn' ? 'জুম বাড়ান' : 'Zoom In'}
+                    className={`min-h-[36px] px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
+                      isLegendOpen
+                        ? 'bg-[#0F5F62] text-white border-[#0F5F62]'
+                        : 'bg-[#F3FAF9] dark:bg-[#083B40] border-[#D7E9E7] dark:border-[#13545A] text-[#0F5F62] dark:text-[#B9E2DD] hover:border-[#0F5F62]/40'
+                    }`}
+                    title={language === 'bn' ? 'তাজবীদ কালার নিয়ম দেখুন' : 'View Tajweed Color Rules'}
                   >
-                    <ZoomIn className="w-3.5 h-3.5" />
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>{language === 'bn' ? 'তাজবীদ' : 'Tajweed'}</span>
                   </button>
                 </div>
 
-                {/* Distraction-Free Toggle */}
-                <button
-                  onClick={() => {
-                    triggerHaptic(15);
-                    onToggleDistractionFree();
-                  }}
-                  className="p-1.5 rounded-xl border border-[#E7D9DE] dark:border-[#21409A]/40 hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] transition-colors cursor-pointer"
-                  title={language === 'bn' ? 'ফুল-স্ক্রিন মোড' : 'Fullscreen Mode'}
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {/* Zoom Controls */}
+                  <div className="flex items-center border border-[#D7E9E7] dark:border-[#13545A] rounded-xl overflow-hidden bg-[#F3FAF9] dark:bg-[#083B40] min-h-[36px]">
+                    <button
+                      onClick={() => {
+                        triggerHaptic(10);
+                        setZoomScale((z) => Math.max(85, z - 8));
+                      }}
+                      className="px-2 h-[34px] hover:bg-[#B9E2DD]/30 transition-colors cursor-pointer text-[#0F5F62] dark:text-[#B9E2DD]"
+                      title={language === 'bn' ? 'জুম কমান' : 'Zoom Out'}
+                      aria-label="Zoom Out"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-[10px] font-mono px-1 font-bold text-[#123234] dark:text-[#F3FAF9]">
+                      {zoomScale}%
+                    </span>
+                    <button
+                      onClick={() => {
+                        triggerHaptic(10);
+                        setZoomScale((z) => Math.min(145, z + 8));
+                      }}
+                      className="px-2 h-[34px] hover:bg-[#B9E2DD]/30 transition-colors cursor-pointer text-[#0F5F62] dark:text-[#B9E2DD]"
+                      title={language === 'bn' ? 'জুম বাড়ান' : 'Zoom In'}
+                      aria-label="Zoom In"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Distraction-Free Toggle */}
+                  <button
+                    onClick={() => {
+                      triggerHaptic(15);
+                      onToggleDistractionFree();
+                    }}
+                    className="w-9 h-9 rounded-xl border border-[#D7E9E7] dark:border-[#13545A] bg-[#F3FAF9] dark:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] hover:bg-[#B9E2DD]/30 transition-colors cursor-pointer flex items-center justify-center"
+                    title={language === 'bn' ? 'ফুল-স্ক্রিন মোড' : 'Fullscreen Mode'}
+                    aria-label="Fullscreen"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
+
+              {/* Collapsible Tajweed Guide Panel (Cleanly inline — never covers Ayahs or clips on 360px) */}
+              {isLegendOpen && (
+                <div className="pt-2.5 mt-1 border-t border-[#D7E9E7] dark:border-[#13545A] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-[#0F5F62] dark:text-[#B9E2DD]">
+                      {language === 'bn' ? 'কালার-কোডেড তাজবীদ নিয়ম' : 'Color-Coded Tajweed Rules'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsLegendOpen(false)}
+                      className="p-1 rounded-lg hover:bg-[#F3FAF9] dark:hover:bg-[#083B40] text-[#5E7475] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#F3FAF9] dark:bg-[#083B40]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#C5221F] shrink-0" />
+                      <span className="font-semibold text-[#C5221F]">{language === 'bn' ? 'লাল: ওয়াজিব গুন্নাহ' : 'Red: Ghunnah'}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#F3FAF9] dark:bg-[#083B40]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#1565C0] shrink-0" />
+                      <span className="font-semibold text-[#1565C0]">{language === 'bn' ? 'নীল: কলকলাহ' : 'Blue: Qalqalah'}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#F3FAF9] dark:bg-[#083B40]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#1B7340] shrink-0" />
+                      <span className="font-semibold text-[#1B7340]">{language === 'bn' ? 'সবুজ: ইদগাম' : 'Green: Idgham'}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#F3FAF9] dark:bg-[#083B40]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#D9530F] shrink-0" />
+                      <span className="font-semibold text-[#D9530F]">{language === 'bn' ? 'কমলা: ইখফা' : 'Orange: Ikhfa'}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#F3FAF9] dark:bg-[#083B40]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#7B1FA2] shrink-0" />
+                      <span className="font-semibold text-[#7B1FA2]">{language === 'bn' ? 'বেগুনি: মাদ্দ' : 'Purple: Madd'}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#F3FAF9] dark:bg-[#083B40]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#70757A] shrink-0" />
+                      <span className="font-semibold text-[#70757A]">{language === 'bn' ? 'ধূসর: সাকিন' : 'Gray: Sakin'}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={onToggleTajweed}
+                      className="text-[#0F5F62] dark:text-[#B9E2DD] font-semibold hover:underline cursor-pointer"
+                    >
+                      {showTajweed
+                        ? (language === 'bn' ? 'তাজবীদ কালার বন্ধ করুন' : 'Disable Tajweed')
+                        : (language === 'bn' ? 'তাজবীদ কালার চালু করুন' : 'Enable Tajweed')}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onToggleColorBlind}
+                      className={`px-2.5 py-1 rounded-lg border text-[10px] font-semibold transition-colors cursor-pointer ${
+                        colorBlindMode
+                          ? 'bg-[#0F5F62] text-white border-[#0F5F62]'
+                          : 'border-[#D7E9E7] dark:border-[#13545A] text-[#123234] dark:text-[#B9E2DD]'
+                      }`}
+                    >
+                      {language === 'bn' ? 'কালার-ব্লাইন্ড মোড' : 'Color-blind Mode'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </motion.div>
         )}
@@ -894,7 +986,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
             triggerHaptic(15);
             onToggleDistractionFree();
           }}
-          className="fixed top-3 right-3 z-50 p-2 rounded-full bg-white/90 dark:bg-[#10235A]/90 border border-[#E7D9DE] dark:border-[#21409A] text-[#21409A] dark:text-[#E9B7C3] shadow-lg backdrop-blur-xs cursor-pointer hover:scale-105 transition-all"
+          className="fixed top-3 right-3 z-[65] w-10 h-10 rounded-full bg-white/95 dark:bg-[#0C454B]/95 border border-[#D7E9E7] dark:border-[#13545A] text-[#0F5F62] dark:text-[#B9E2DD] shadow-lg backdrop-blur-xs cursor-pointer flex items-center justify-center hover:scale-105 transition-all"
           title={language === 'bn' ? 'ফুল-স্ক্রিন থেকে বের হন' : 'Exit Fullscreen'}
         >
           <Minimize2 className="w-4 h-4" />
@@ -902,22 +994,17 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
       )}
 
       {/* =========================================================================
-          SACRED MUSHAF BOOK PAGE CONTAINER
-          - Warm ivory/cream paper background
-          - Clean traditional frame in Royal Sapphire & Rose Quartz
-          ========================================================================= */}
-      {/* =========================================================================
           SACRED MUSHAF PAGES (Continuous Scroll vs Paginated Single Page)
           ========================================================================= */}
       {loading && continuousPages.length === 0 ? (
         <div className="py-24 text-center space-y-3 w-full max-w-[700px]">
-          <div className="w-8 h-8 rounded-full border-2 border-[#21409A] border-t-transparent animate-spin mx-auto" />
-          <p className="text-xs text-muted-slate">
+          <div className="w-8 h-8 rounded-full border-2 border-[#0F5F62] border-t-transparent animate-spin mx-auto" />
+          <p className="text-xs text-[#5E7475] dark:text-[#B9E2DD]/80">
             {language === 'bn' ? 'পবিত্র কুরআনের পৃষ্ঠা লোড হচ্ছে...' : 'Loading sacred Quran page...'}
           </p>
         </div>
       ) : scrollMode === 'continuous' ? (
-        <div className="w-full max-w-[700px] space-y-6 sm:space-y-8 pb-16">
+        <div className="w-full max-w-[700px] space-y-5 sm:space-y-6 pb-12">
           {/* Top Prepend Loader */}
           {continuousPages.length > 0 && continuousPages[0].pageNumber > 1 && (
             <div className="text-center pt-1 pb-2">
@@ -925,7 +1012,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                 type="button"
                 onClick={handleLoadPrevPage}
                 disabled={isLoadingMore}
-                className="px-4 py-2 rounded-2xl bg-white dark:bg-[#10235A] border border-[#E7D9DE] dark:border-[#21409A]/50 text-xs font-bold text-[#10235A] dark:text-[#E9B7C3] shadow-xs hover:bg-[#F8E8ED] dark:hover:bg-[#152a6d] transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 rounded-2xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] text-xs font-bold text-[#0F5F62] dark:text-[#B9E2DD] shadow-2xs hover:bg-[#F3FAF9] dark:hover:bg-[#083B40] transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <ChevronUp className="w-4 h-4" />
                 <span>{language === 'bn' ? `পূর্ববর্তী পৃষ্ঠা ${formatNum(continuousPages[0].pageNumber - 1)} লোড করুন` : `Load Previous Page ${continuousPages[0].pageNumber - 1}`}</span>
@@ -936,10 +1023,10 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
           {/* Continuous Pages Stack */}
           {continuousPages.map((pData) => renderSingleMushafPage(pData, false))}
 
-          {/* Bottom Sentinel for Auto-Loading Next Pages as User Scrolls */}
-          <div ref={bottomSentinelRef} className="py-8 text-center">
+          {/* Bottom Sentinel for Auto-Loading Next Pages */}
+          <div ref={bottomSentinelRef} className="py-6 text-center">
             {isLoadingMore ? (
-              <div className="flex items-center justify-center gap-2 py-3 px-5 rounded-2xl bg-white/95 dark:bg-[#10235A]/95 border border-[#E7D9DE] dark:border-[#21409A]/40 max-w-xs mx-auto shadow-sm text-xs font-bold text-[#0F5F62] dark:text-[#B9E2DD]">
+              <div className="flex items-center justify-center gap-2 py-3 px-5 rounded-2xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] max-w-xs mx-auto shadow-sm text-xs font-bold text-[#0F5F62] dark:text-[#B9E2DD]">
                 <div className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
                 <span>{language === 'bn' ? 'পরবর্তী পৃষ্ঠা লোড হচ্ছে...' : 'Loading next page...'}</span>
               </div>
@@ -947,13 +1034,13 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
               <button
                 type="button"
                 onClick={handleLoadNextPage}
-                className="px-5 py-2.5 rounded-2xl bg-white dark:bg-[#10235A] border border-[#E7D9DE] dark:border-[#21409A]/50 text-xs font-bold text-[#10235A] dark:text-[#E9B7C3] shadow-xs hover:bg-[#F8E8ED] dark:hover:bg-[#152a6d] transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-5 py-2.5 rounded-2xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] text-xs font-bold text-[#0F5F62] dark:text-[#B9E2DD] shadow-2xs hover:bg-[#F3FAF9] dark:hover:bg-[#083B40] transition-all inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <ChevronDown className="w-4 h-4" />
                 <span>{language === 'bn' ? `পরবর্তী পৃষ্ঠা ${formatNum(continuousPages[continuousPages.length - 1].pageNumber + 1)} লোড করুন` : `Load Next Page ${continuousPages[continuousPages.length - 1].pageNumber + 1}`}</span>
               </button>
             ) : (
-              <div className="py-4 text-xs font-semibold text-muted-slate font-bengali">
+              <div className="py-4 text-xs font-semibold text-[#5E7475] dark:text-[#B9E2DD]/75 font-bengali">
                 {language === 'bn' ? '— আল-কুরআন সমাপ্ত —' : '— End of Holy Quran —'}
               </div>
             )}
@@ -961,13 +1048,13 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
         </div>
       ) : (
         /* Paginated Single Page Mode */
-        <div className="w-full max-w-[700px]">
+        <div className="w-full max-w-[700px] pb-6">
           {pageData ? (
             renderSingleMushafPage(pageData, true)
           ) : (
             <div className="py-24 text-center space-y-3">
-              <div className="w-8 h-8 rounded-full border-2 border-[#21409A] border-t-transparent animate-spin mx-auto" />
-              <p className="text-xs text-muted-slate">
+              <div className="w-8 h-8 rounded-full border-2 border-[#0F5F62] border-t-transparent animate-spin mx-auto" />
+              <p className="text-xs text-[#5E7475] dark:text-[#B9E2DD]/80">
                 {language === 'bn' ? 'পবিত্র কুরআনের পৃষ্ঠা লোড হচ্ছে...' : 'Loading sacred Quran page...'}
               </p>
             </div>
@@ -975,147 +1062,20 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
         </div>
       )}
 
-      {/* Floating Quick Page Scrubber & Scroll Controller */}
-      {scrollMode === 'continuous' && !isDistractionFree && (
-        <div className="fixed bottom-[calc(5.8rem+env(safe-area-inset-bottom,0px))] right-3 sm:right-6 z-40 flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          {/* Scroll to Top */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(10);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="w-9 h-9 rounded-full bg-white/95 dark:bg-[#10235A]/95 border border-[#21409A]/30 text-[#21409A] dark:text-[#E9B7C3] shadow-lg flex items-center justify-center hover:scale-110 active:scale-95 transition-all cursor-pointer backdrop-blur-xs"
-            title={language === 'bn' ? 'একদম উপরে স্ক্রোল করুন' : 'Scroll to Top'}
-          >
-            <ChevronUp className="w-4 h-4" />
-          </button>
-
-          {/* Floating Current Page Pill with jump trigger */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(15);
-              setJumpModalTab('page');
-            }}
-            className="px-3.5 py-1.5 rounded-full bg-[#0F5F62] dark:bg-[#2DD4BF] text-white dark:text-[#0E1416] text-xs font-bold shadow-xl flex items-center gap-1.5 hover:scale-105 active:scale-95 transition-all cursor-pointer backdrop-blur-xs font-mono"
-            title={language === 'bn' ? 'যেকোনো পৃষ্ঠায় সরাসরি যান' : 'Jump to Page'}
-          >
-            <ScrollText className="w-3.5 h-3.5" />
-            <span>{language === 'bn' ? 'পৃষ্ঠা' : 'Page'} {formatNum(visiblePage)}</span>
-          </button>
-        </div>
-      )}
-
-      {/* =========================================================================
-          TAJWEED LEGEND (Collapsible floating guide, never covers text)
-          ========================================================================= */}
-      {!isDistractionFree && (
-        <div
-          className="fixed bottom-[calc(5.8rem+env(safe-area-inset-bottom,0px))] left-3 sm:left-6 z-40"
-          onClick={(e) => e.stopPropagation()}
+      {/* Subtle Scroll-to-Top Floating Button in Continuous Mode */}
+      {scrollMode === 'continuous' && !isDistractionFree && continuousPages.length > 1 && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(10);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="fixed bottom-[calc(5.8rem+env(safe-area-inset-bottom,0px))] right-4 z-[45] w-10 h-10 rounded-full bg-white/95 dark:bg-[#0C454B]/95 border border-[#D7E9E7] dark:border-[#13545A] text-[#0F5F62] dark:text-[#B9E2DD] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer backdrop-blur-xs"
+          title={language === 'bn' ? 'একদম উপরে স্ক্রোল করুন' : 'Scroll to Top'}
+          aria-label="Scroll to Top"
         >
-          <div className="relative">
-            {/* Collapsed Pill Button */}
-            {!isLegendOpen ? (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(15);
-                  setIsLegendOpen(true);
-                }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-[#10235A]/95 border border-[#21409A]/40 dark:border-[#E9B7C3]/50 text-[#21409A] dark:text-[#E9B7C3] text-xs font-bold shadow-lg hover:scale-105 transition-all cursor-pointer backdrop-blur-xs"
-                title={language === 'bn' ? 'তাজবীদ কালার নিয়ম দেখুন' : 'View Tajweed Color Rules'}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span className="hidden xs:inline">{language === 'bn' ? 'তাজবীদ গাইড' : 'Tajweed Guide'}</span>
-              </button>
-            ) : (
-              /* Expanded Popover */
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="w-72 p-3.5 rounded-2xl bg-white/95 dark:bg-[#10235A]/95 border border-[#21409A]/40 dark:border-[#E9B7C3]/40 shadow-xl backdrop-blur-md text-xs space-y-2.5"
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between border-b border-[#E7D9DE] dark:border-[#21409A]/40 pb-1.5">
-                  <div className="flex items-center gap-1.5 font-bold text-[#10235A] dark:text-white">
-                    <Sparkles className="w-3.5 h-3.5 text-[#21409A] dark:text-[#E9B7C3]" />
-                    <span>{language === 'bn' ? 'কালার-কোডেড তাজবীদ নিয়ম' : 'Color-Coded Tajweed Rules'}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsLegendOpen(false)}
-                    className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1C2D5A] text-slate-400"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* The 6 Verified Tajwid Color Rules */}
-                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[#FAF6EB] dark:bg-[#0E172E]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#C5221F] shrink-0" />
-                    <span className="font-semibold text-[#C5221F]">{language === 'bn' ? 'লাল: ওয়াজিব গুন্নাহ' : 'Red: Ghunnah'}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[#FAF6EB] dark:bg-[#0E172E]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#1565C0] shrink-0" />
-                    <span className="font-semibold text-[#1565C0]">{language === 'bn' ? 'নীল: কলকলাহ' : 'Blue: Qalqalah'}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[#FAF6EB] dark:bg-[#0E172E]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#1B7340] shrink-0" />
-                    <span className="font-semibold text-[#1B7340]">{language === 'bn' ? 'সবুজ: ইদগাম' : 'Green: Idgham'}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[#FAF6EB] dark:bg-[#0E172E]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#D9530F] shrink-0" />
-                    <span className="font-semibold text-[#D9530F]">{language === 'bn' ? 'কমলা: ইখফা' : 'Orange: Ikhfa'}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[#FAF6EB] dark:bg-[#0E172E]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#7B1FA2] shrink-0" />
-                    <span className="font-semibold text-[#7B1FA2]">{language === 'bn' ? 'বেগুনি: মাদ্দ' : 'Purple: Madd'}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[#FAF6EB] dark:bg-[#0E172E]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#70757A] shrink-0" />
-                    <span className="font-semibold text-[#70757A]">{language === 'bn' ? 'ধূসর: ওয়াকফ / সাকিন' : 'Gray: Waqf / Sakin'}</span>
-                  </div>
-                </div>
-
-                {/* Toggles */}
-                <div className="pt-1.5 border-t border-[#E7D9DE] dark:border-[#21409A]/40 flex items-center justify-between text-[11px]">
-                  <button
-                    type="button"
-                    onClick={onToggleTajweed}
-                    className="text-[#21409A] dark:text-[#E9B7C3] font-semibold hover:underline"
-                  >
-                    {showTajweed
-                      ? (language === 'bn' ? 'তাজবীদ কালার বন্ধ' : 'Disable Tajweed')
-                      : (language === 'bn' ? 'তাজবীদ কালার চালু' : 'Enable Tajweed')}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onToggleColorBlind}
-                    className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
-                      colorBlindMode
-                        ? 'bg-[#21409A] text-white border-[#21409A]'
-                        : 'border-[#E7D9DE] text-muted-slate hover:bg-[#F8E8ED]'
-                    }`}
-                    title={language === 'bn' ? 'কালার-ব্লাইন্ড এক্সেসিবিলিটি মোড' : 'Color-blind Accessibility Mode'}
-                  >
-                    {language === 'bn' ? 'কালার-ব্লাইন্ড মোড' : 'Color-blind Mode'}
-                  </button>
-                </div>
-
-                <p className="text-[9.5px] text-muted-slate dark:text-slate-400 italic leading-tight pt-1">
-                  {language === 'bn'
-                    ? 'সকল তাজবীদ কালারিং ও কায়েদা বিশুদ্ধ তাজবীদ উস্তাদের দিকনির্দেশনা অনুযায়ী পর্যালোচনা সাপেক্ষে বিন্যস্ত।'
-                    : 'All Tajweed colors follow standard scholarly verified recitation guidelines.'}
-                </p>
-              </motion.div>
-            )}
-          </div>
-        </div>
+          <ChevronUp className="w-4 h-4" />
+        </button>
       )}
 
       {/* =========================================================================
@@ -1127,7 +1087,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setSelectedAyahForMeaning(null)}
           >
             <motion.div
@@ -1135,18 +1095,18 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-              className="w-full max-w-lg bg-white dark:bg-[#10235A] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border border-[#E7D9DE] dark:border-[#21409A] max-h-[85vh] overflow-y-auto"
+              className="w-full max-w-lg bg-white dark:bg-[#0B2527] rounded-t-3xl sm:rounded-3xl p-5 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] space-y-4 shadow-2xl border-t sm:border border-[#D7E9E7] dark:border-[#13545A] max-h-[88dvh] overflow-y-auto text-[#123234] dark:text-[#F3FAF9]"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="flex items-center justify-between border-b border-[#E7D9DE] dark:border-[#21409A]/40 pb-2.5">
+              <div className="flex items-center justify-between border-b border-[#D7E9E7] dark:border-[#13545A] pb-2.5">
                 <div>
-                  <h3 className="text-sm font-bold text-[#10235A] dark:text-white">
+                  <h3 className="text-sm font-bold text-[#123234] dark:text-white">
                     {language === 'bn'
                       ? `${selectedAyahForMeaning.surahNameBangla} — আয়াত ${formatNum(selectedAyahForMeaning.numberInSurah)}`
                       : `Surah ${SURAH_LIST[selectedAyahForMeaning.surahNumber - 1]?.nameEnglish || selectedAyahForMeaning.surahNameBangla} — Verse ${formatNum(selectedAyahForMeaning.numberInSurah)}`}
                   </h3>
-                  <p className="text-[11px] text-muted-slate dark:text-slate-400">
+                  <p className="text-[11px] text-[#5E7475] dark:text-[#B9E2DD]/75">
                     {language === 'bn'
                       ? `পারা ${formatNum(selectedAyahForMeaning.juz)} · পৃষ্ঠা ${formatNum(selectedAyahForMeaning.page)}`
                       : `Juz ${formatNum(selectedAyahForMeaning.juz)} · Page ${formatNum(selectedAyahForMeaning.page)}`}
@@ -1154,28 +1114,30 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                 </div>
                 <button
                   onClick={() => setSelectedAyahForMeaning(null)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100 dark:bg-[#1C2D5A] text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                  className="w-9 h-9 rounded-full flex items-center justify-center bg-[#F3FAF9] dark:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] hover:opacity-80 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Verified Arabic Text */}
-              <div className="p-3.5 rounded-2xl bg-[#FAF6EB] dark:bg-[#0E172E] text-center" dir="rtl">
+              <div className="p-3.5 rounded-2xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] text-center" dir="rtl">
                 <p
-                  className="text-xl sm:text-2xl font-bold text-[#10235A] dark:text-white font-arabic leading-loose"
+                  className="text-2xl sm:text-3xl font-normal text-[#123234] dark:text-white font-arabic leading-loose"
                   style={{ fontFamily: getArabicFontFamily() }}
                 >
-                  {selectedAyahForMeaning.textArabic}
+                  {useIndoPakScript && selectedAyahForMeaning.textIndoPak
+                    ? cleanIndoPakQuranText(selectedAyahForMeaning.textIndoPak)
+                    : normalizeQuranArabic(selectedAyahForMeaning.textArabic)}
                 </p>
               </div>
 
               {/* Translation */}
               <div className="space-y-1">
-                <span className="text-[11px] font-bold text-[#21409A] dark:text-[#E9B7C3] uppercase tracking-wide">
+                <span className="text-[11px] font-bold text-[#0F5F62] dark:text-[#B9E2DD] uppercase tracking-wide">
                   {language === 'bn' ? 'বাংলা অনুবাদ ও অর্থ:' : 'Translation & Meaning:'}
                 </span>
-                <p className="text-sm sm:text-base text-[#1F2937] dark:text-slate-100 leading-relaxed p-3 rounded-2xl bg-[#F8E8ED]/60 dark:bg-[#10235A]/50 border border-[#E7D9DE] dark:border-[#21409A]/30">
+                <p className="text-sm sm:text-base text-[#123234] dark:text-slate-100 leading-relaxed p-3 rounded-2xl bg-[#F3FAF9]/70 dark:bg-[#0C454B]/60 border border-[#D7E9E7] dark:border-[#13545A]">
                   "{selectedAyahForMeaning.translationBn || (language === 'bn' ? 'অর্থ লোড হচ্ছে...' : 'Loading translation...')}"
                 </p>
               </div>
@@ -1187,7 +1149,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                     triggerHaptic(20);
                     onPlayAyah(selectedAyahForMeaning);
                   }}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#21409A] hover:bg-[#10235A] text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-[#0F5F62] hover:bg-[#083B40] text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
                 >
                   <Volume2 className="w-4 h-4" />
                   <span>{language === 'bn' ? 'তিলাওয়াত শুনুন' : 'Play Ayah'}</span>
@@ -1197,14 +1159,14 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                   onClick={() => {
                     triggerHaptic(15);
                     const sName = language === 'bn' ? selectedAyahForMeaning.surahNameBangla : (SURAH_LIST[selectedAyahForMeaning.surahNumber - 1]?.nameEnglish || selectedAyahForMeaning.surahNameBangla);
-                    const shareText = `Surah ${sName} (Ayah ${selectedAyahForMeaning.numberInSurah})\n\n${selectedAyahForMeaning.textArabic}\n\n"${selectedAyahForMeaning.translationBn}"\n\n— Noor Quran`;
+                    const shareText = `Surah ${sName} (Ayah ${selectedAyahForMeaning.numberInSurah})\n\n${selectedAyahForMeaning.textArabic}\n\n"${selectedAyahForMeaning.translationBn}"\n\n— Deen Day`;
                     if (navigator.share) {
                       navigator.share({ title: 'Holy Quran', text: shareText }).catch(() => {});
                     } else if (navigator.clipboard) {
                       navigator.clipboard.writeText(shareText);
                     }
                   }}
-                  className="py-2.5 px-3 rounded-xl border border-[#E7D9DE] dark:border-[#21409A] hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] text-[#21409A] dark:text-[#E9B7C3] transition-colors cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] py-2.5 px-3 rounded-xl border border-[#D7E9E7] dark:border-[#13545A] hover:bg-[#F3FAF9] dark:hover:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] transition-colors cursor-pointer flex items-center justify-center"
                   title={language === 'bn' ? 'শেয়ার করুন' : 'Share'}
                 >
                   <Share2 className="w-4 h-4" />
@@ -1212,7 +1174,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
 
                 <button
                   onClick={() => setSelectedAyahForMeaning(null)}
-                  className="py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-[#1C2D5A] text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 transition-colors cursor-pointer"
+                  className="min-h-[44px] py-2.5 px-4 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] text-[#123234] dark:text-[#F3FAF9] text-xs font-semibold hover:opacity-80 transition-opacity cursor-pointer"
                 >
                   {language === 'bn' ? 'বন্ধ করুন' : 'Close'}
                 </button>
@@ -1231,45 +1193,45 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={() => setJumpModalTab('none')}
           >
             <motion.div
               initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
               exit={{ scale: 0.95 }}
-              className="w-full max-w-md bg-white dark:bg-[#10235A] rounded-3xl p-5 space-y-4 shadow-2xl border border-[#E7D9DE] dark:border-[#21409A] max-h-[85vh] flex flex-col"
+              className="w-full max-w-md bg-white dark:bg-[#0B2527] rounded-3xl p-4 sm:p-5 space-y-4 shadow-2xl border border-[#D7E9E7] dark:border-[#13545A] max-h-[85dvh] flex flex-col text-[#123234] dark:text-[#F3FAF9]"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Tabs */}
-              <div className="flex items-center justify-between border-b border-[#E7D9DE] dark:border-[#21409A]/40 pb-2.5">
-                <div className="flex items-center gap-1 text-xs font-bold">
+              <div className="flex items-center justify-between gap-2 border-b border-[#D7E9E7] dark:border-[#13545A] pb-2.5">
+                <div className="flex items-center gap-1 text-[11px] sm:text-xs font-bold overflow-x-auto">
                   <button
                     onClick={() => setJumpModalTab('page')}
-                    className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                       jumpModalTab === 'page'
-                        ? 'bg-[#21409A] text-white shadow-2xs'
-                        : 'text-muted-slate hover:text-[#10235A]'
+                        ? 'bg-[#0F5F62] text-white shadow-2xs'
+                        : 'text-[#5E7475] dark:text-[#B9E2DD]/75 hover:text-[#0F5F62]'
                     }`}
                   >
                     {language === 'bn' ? 'পৃষ্ঠা জাম্প' : 'Jump Page'}
                   </button>
                   <button
                     onClick={() => setJumpModalTab('juz')}
-                    className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                       jumpModalTab === 'juz'
-                        ? 'bg-[#21409A] text-white shadow-2xs'
-                        : 'text-muted-slate hover:text-[#10235A]'
+                        ? 'bg-[#0F5F62] text-white shadow-2xs'
+                        : 'text-[#5E7475] dark:text-[#B9E2DD]/75 hover:text-[#0F5F62]'
                     }`}
                   >
                     {language === 'bn' ? '৩০ পারা' : '30 Juz'}
                   </button>
                   <button
                     onClick={() => setJumpModalTab('surah')}
-                    className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                       jumpModalTab === 'surah'
-                        ? 'bg-[#21409A] text-white shadow-2xs'
-                        : 'text-muted-slate hover:text-[#10235A]'
+                        ? 'bg-[#0F5F62] text-white shadow-2xs'
+                        : 'text-[#5E7475] dark:text-[#B9E2DD]/75 hover:text-[#0F5F62]'
                     }`}
                   >
                     {language === 'bn' ? '১১৪ সূরা' : '114 Surahs'}
@@ -1277,7 +1239,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                 </div>
                 <button
                   onClick={() => setJumpModalTab('none')}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1C2D5A]"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-[#F3FAF9] dark:hover:bg-[#083B40] shrink-0 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1286,8 +1248,8 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
               {/* Tab 1: Page Jump Direct Input & Quick Steps */}
               {jumpModalTab === 'page' && (
                 <div className="space-y-4 py-2">
-                  <div className="space-y-1.5 text-center">
-                    <label className="text-xs font-bold text-[#10235A] dark:text-white">
+                  <div className="space-y-2 text-center">
+                    <label className="text-xs font-bold text-[#123234] dark:text-white block">
                       {language === 'bn' ? 'পৃষ্ঠা নম্বর লিখুন (১ থেকে ৬০৪):' : 'Enter Page Number (1 to 604):'}
                     </label>
                     <div className="flex items-center justify-center gap-2">
@@ -1297,7 +1259,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                         max="604"
                         value={pageInputVal}
                         onChange={(e) => setPageInputVal(e.target.value)}
-                        className="w-28 text-center text-xl font-bold py-2 rounded-xl bg-slate-50 dark:bg-[#0E172E] border border-[#E7D9DE] dark:border-[#21409A] focus:outline-hidden focus:ring-2 focus:ring-[#21409A]"
+                        className="w-28 text-center text-xl font-bold py-2 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] text-[#123234] dark:text-white focus:outline-hidden focus:ring-2 focus:ring-[#0F5F62]"
                       />
                       <button
                         onClick={() => {
@@ -1307,7 +1269,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                             setJumpModalTab('none');
                           }
                         }}
-                        className="py-2.5 px-4 rounded-xl bg-[#21409A] text-white font-bold text-xs hover:bg-[#10235A] transition-colors"
+                        className="min-h-[44px] py-2.5 px-5 rounded-xl bg-[#0F5F62] text-white font-bold text-xs hover:bg-[#083B40] transition-colors cursor-pointer"
                       >
                         {language === 'bn' ? 'যান' : 'Go'}
                       </button>
@@ -1315,11 +1277,11 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                   </div>
 
                   {/* Quick Milestone Buttons */}
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-bold text-muted-slate block">
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold text-[#5E7475] dark:text-[#B9E2DD]/80 block">
                       {language === 'bn' ? 'জনপ্রিয় পৃষ্ঠা ও সূরা:' : 'Popular Pages & Surahs:'}
                     </span>
-                    <div className="grid grid-cols-3 gap-1.5 text-xs">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
                       {[
                         { labelBn: 'সূরা ফাতিহা', labelEn: 'Al-Fatihah', page: 1 },
                         { labelBn: 'সূরা বাকারা', labelEn: 'Al-Baqarah', page: 2 },
@@ -1334,10 +1296,10 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                             onJumpToPage(item.page);
                             setJumpModalTab('none');
                           }}
-                          className="p-2 rounded-xl bg-[#F8E8ED] dark:bg-[#10235A]/50 border border-[#E7D9DE] dark:border-[#21409A]/40 text-[#10235A] dark:text-[#E9B7C3] font-semibold hover:bg-[#E9B7C3]/30 text-center transition-colors"
+                          className="p-2.5 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] text-[#123234] dark:text-[#F3FAF9] font-semibold hover:border-[#0F5F62]/40 text-center transition-colors cursor-pointer"
                         >
-                          <div>{language === 'bn' ? item.labelBn : item.labelEn}</div>
-                          <div className="text-[10px] text-muted-slate font-mono">
+                          <div className="truncate">{language === 'bn' ? item.labelBn : item.labelEn}</div>
+                          <div className="text-[10px] text-[#0F5F62] dark:text-[#B9E2DD] font-mono">
                             {language === 'bn' ? `পৃষ্ঠা ${formatNum(item.page)}` : `Page ${formatNum(item.page)}`}
                           </div>
                         </button>
@@ -1358,17 +1320,17 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                           onJumpToJuz(j.number);
                           setJumpModalTab('none');
                         }}
-                        className="p-2.5 rounded-xl border border-[#E7D9DE] dark:border-[#21409A]/40 hover:bg-[#F8E8ED] dark:hover:bg-[#10235A]/60 flex items-center justify-between text-left transition-colors"
+                        className="p-2.5 rounded-xl border border-[#D7E9E7] dark:border-[#13545A] hover:bg-[#F3FAF9] dark:hover:bg-[#083B40] flex items-center justify-between text-left transition-colors cursor-pointer"
                       >
-                        <div>
-                          <div className="font-bold text-[#10235A] dark:text-white">
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#123234] dark:text-white truncate">
                             {language === 'bn' ? j.nameBangla : `Juz ${j.number}: ${j.nameEnglish}`}
                           </div>
-                          <div className="text-[10px] text-muted-slate">
+                          <div className="text-[10px] text-[#5E7475] dark:text-[#B9E2DD]/75">
                             {language === 'bn' ? `পৃষ্ঠা ${formatNum(j.startPage)} থেকে শুরু` : `Starts at Page ${formatNum(j.startPage)}`}
                           </div>
                         </div>
-                        <span className="font-arabic text-sm text-[#21409A] dark:text-[#E9B7C3]" dir="rtl">
+                        <span className="font-arabic text-sm text-[#0F5F62] dark:text-[#B9E2DD] shrink-0 pl-2" dir="rtl">
                           {j.nameArabic}
                         </span>
                       </button>
@@ -1388,22 +1350,22 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                           onJumpToSurah(s.number);
                           setJumpModalTab('none');
                         }}
-                        className="w-full p-2.5 rounded-xl hover:bg-[#F8E8ED] dark:hover:bg-[#10235A]/50 flex items-center justify-between text-left transition-colors border border-transparent hover:border-[#E7D9DE]"
+                        className="w-full p-2.5 rounded-xl hover:bg-[#F3FAF9] dark:hover:bg-[#083B40] flex items-center justify-between text-left transition-colors border border-transparent hover:border-[#D7E9E7] dark:hover:border-[#13545A] cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-[#1C2D5A] flex items-center justify-center font-mono font-bold text-[10px] text-[#21409A] dark:text-[#E9B7C3]">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-7 h-7 rounded-lg bg-[#F3FAF9] dark:bg-[#083B40] border border-[#D7E9E7] dark:border-[#13545A] flex items-center justify-center font-mono font-bold text-[10px] text-[#0F5F62] dark:text-[#B9E2DD] shrink-0">
                             {s.number}
                           </span>
-                          <div>
-                            <span className="font-bold text-[#10235A] dark:text-white block">
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#123234] dark:text-white block truncate">
                               {language === 'bn' ? `সূরা ${s.nameBangla}` : `Surah ${s.nameEnglish}`}
                             </span>
-                            <span className="text-[10px] text-[#6B7280] dark:text-slate-400">
+                            <span className="text-[10px] text-[#5E7475] dark:text-[#B9E2DD]/75">
                               {language === 'bn' ? `${formatNum(s.numberOfAyahs)} আয়াত` : `${s.numberOfAyahs} verses`} · {language === 'bn' ? `পৃষ্ঠা ${formatNum(s.pageStart)}` : `Page ${s.pageStart}`}
                             </span>
                           </div>
                         </div>
-                        <span className="font-arabic text-sm font-bold text-[#21409A] dark:text-[#E9B7C3]" dir="rtl">
+                        <span className="font-arabic text-sm font-bold text-[#0F5F62] dark:text-[#B9E2DD] shrink-0 pl-2" dir="rtl">
                           {s.nameArabic}
                         </span>
                       </button>

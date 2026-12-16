@@ -21,7 +21,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { triggerHaptic } from '../utils/audioPlayer';
-import { calculatePrayerTimes, formatPrayerTime12h } from '../utils/prayerTimes';
+import { calculatePrayerTimes, formatPrayerTime12h, getSuggestedCalculationMethod } from '../utils/prayerTimes';
+import { WorldwideMosqueMap } from './WorldwideMosqueMap';
 
 interface LocationModalProps {
   language: AppLanguage;
@@ -101,6 +102,10 @@ export const LocationModal: React.FC<LocationModalProps> = ({
       });
 
       const data = await res.json().catch(() => ({}));
+      if (res.status === 429 || data?.quotaExceeded) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+      }
+
       if (data && data.location) {
         const newOffsets = {
           fajr: data.manualOffsets?.fajr ?? draftLocation.manualOffsets?.fajr ?? 0,
@@ -116,8 +121,16 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           nameAr: data.location.nameAr || data.location.name,
           lat: data.location.lat,
           lng: data.location.lng,
-          country: data.location.country || 'Bangladesh',
-          formattedAddress: data.location.formattedAddress || `${data.location.name}, ${data.location.country}`,
+          country: data.location.country || '',
+          countryCode: data.location.countryCode || undefined,
+          timezone: data.location.timezone || undefined,
+          utcOffsetMinutes:
+            typeof data.location.utcOffsetMinutes === 'number'
+              ? data.location.utcOffsetMinutes
+              : undefined,
+          formattedAddress:
+            data.location.formattedAddress ||
+            (data.location.country ? `${data.location.name}, ${data.location.country}` : data.location.name),
           isMapsVerified: true,
           manualOffsets: newOffsets,
           nearbyMosques: data.nearbyMosques || [],
@@ -127,6 +140,8 @@ export const LocationModal: React.FC<LocationModalProps> = ({
         setDraftLocation(updatedLoc);
         if (data.calculationMethod) {
           setDraftMethod(data.calculationMethod);
+        } else {
+          setDraftMethod(getSuggestedCalculationMethod(updatedLoc.countryCode, updatedLoc.country));
         }
         return;
       }
@@ -136,44 +151,66 @@ export const LocationModal: React.FC<LocationModalProps> = ({
       setIsSearchingMaps(false);
     }
 
-    // Local resilient matching fallback if server was unreachable
+    // Local resilient matching fallback across all BD districts + global cities
     const qLower = q.toLowerCase();
     const matched = allLocations.find(
       (l) =>
         l.name.toLowerCase().includes(qLower) ||
         l.nameBn.includes(q) ||
         qLower.includes(l.name.toLowerCase()) ||
-        q.includes(l.nameBn)
-    ) || BD_DISTRICTS[0];
+        q.includes(l.nameBn) ||
+        l.country.toLowerCase().includes(qLower)
+    );
 
-    const fallbackLoc: LocationInfo = {
-      name: q || matched.name,
-      nameBn: q || matched.nameBn,
-      nameAr: matched.nameAr,
-      lat: latLngCoords?.lat ?? matched.lat,
-      lng: latLngCoords?.lng ?? matched.lng,
-      country: matched.country,
-      formattedAddress: `${q || matched.nameBn}, ${matched.country}`,
-      isMapsVerified: true,
-      manualOffsets: draftLocation.manualOffsets || { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
-      nearbyMosques: [
-        {
-          title: `${q || matched.nameBn} জামে মসজিদ`,
-          uri: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((q || matched.nameBn) + ' জামে মসজিদ')}`,
-          address: `${matched.nameBn}, ${matched.country}`,
-        },
-      ],
-      groundingLinks: [
-        {
-          title: `${q || matched.nameBn} - Google Maps`,
-          uri: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((q || matched.nameBn) + ', ' + matched.country)}`,
-        },
-      ],
-    };
-    setDraftLocation(fallbackLoc);
+    if (matched) {
+      const fallbackLoc: LocationInfo = {
+        ...matched,
+        lat: latLngCoords?.lat ?? matched.lat,
+        lng: latLngCoords?.lng ?? matched.lng,
+        formattedAddress: `${matched.name}, ${matched.country}`,
+        isMapsVerified: true,
+        manualOffsets: draftLocation.manualOffsets || { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
+        nearbyMosques: draftLocation.nearbyMosques || [],
+        groundingLinks: [
+          {
+            title: `${matched.name} - Google Maps`,
+            uri: `https://www.google.com/maps/search/?api=1&query=${latLngCoords ? `${latLngCoords.lat},${latLngCoords.lng}` : encodeURIComponent(`${matched.name}, ${matched.country}`)}`,
+          },
+        ],
+      };
+      setDraftLocation(fallbackLoc);
+      setDraftMethod(getSuggestedCalculationMethod(matched.countryCode, matched.country));
+    } else if (latLngCoords) {
+      const approxOffsetMin = Math.round(latLngCoords.lng / 15) * 60;
+      setDraftLocation({
+        name: `GPS (${latLngCoords.lat.toFixed(2)}, ${latLngCoords.lng.toFixed(2)})`,
+        nameBn: `জিপিএস (${latLngCoords.lat.toFixed(2)}, ${latLngCoords.lng.toFixed(2)})`,
+        nameAr: 'موقع GPS',
+        lat: latLngCoords.lat,
+        lng: latLngCoords.lng,
+        country: 'International',
+        utcOffsetMinutes: approxOffsetMin,
+        formattedAddress: `${latLngCoords.lat.toFixed(4)}°, ${latLngCoords.lng.toFixed(4)}°`,
+        isMapsVerified: true,
+        manualOffsets: draftLocation.manualOffsets || { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
+        nearbyMosques: [],
+        groundingLinks: [
+          {
+            title: 'Google Maps Coordinates',
+            uri: `https://www.google.com/maps/search/?api=1&query=${latLngCoords.lat},${latLngCoords.lng}`,
+          },
+        ],
+      });
+    } else {
+      setMapsError(
+        language === 'bn'
+          ? 'এলাকাটি খুঁজে পাওয়া যায়নি। শহরের নাম ইংরেজিতে লিখে আবার চেষ্টা করুন।'
+          : 'Area not found. Please try searching with the city and country name.'
+      );
+    }
   };
 
-  // GPS Auto-detect with instant local resolution and Google Maps Grounding
+  // Worldwide GPS Auto-detect using Google Maps Reverse Geocoding first (never hardcodes Bangladesh)
   const handleDetectGpsWithMaps = () => {
     if (typeof window === 'undefined' || !navigator.geolocation) {
       setMapsError(language === 'bn' ? 'আপনার ডিভাইসে জিপিএস সমর্থন করে না। সার্চ বক্সে নাম লিখুন।' : 'GPS is not supported on this device. Please type area name.');
@@ -187,10 +224,57 @@ export const LocationModal: React.FC<LocationModalProps> = ({
       async (pos) => {
         const { latitude, longitude } = pos.coords;
 
-        // Instant closest district matching
-        let closest = BD_DISTRICTS[0];
+        try {
+          const revRes = await fetch('/api/maps/reverse-geocode', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lat: latitude, lng: longitude, language }),
+          });
+          const revData = await revRes.json().catch(() => ({}));
+          if (revRes.status === 429 || revData?.quotaExceeded) {
+            window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+          }
+
+          if (revRes.ok && revData?.location) {
+            const loc = revData.location;
+            const resolved: LocationInfo = {
+              name: loc.name,
+              nameBn: loc.nameBn || loc.name,
+              nameAr: loc.nameAr || loc.name,
+              lat: latitude,
+              lng: longitude,
+              country: loc.country || '',
+              countryCode: loc.countryCode || undefined,
+              timezone: loc.timezone || undefined,
+              utcOffsetMinutes:
+                typeof loc.utcOffsetMinutes === 'number' ? loc.utcOffsetMinutes : undefined,
+              formattedAddress: loc.formattedAddress || `${loc.name}, ${loc.country || ''}`,
+              isMapsVerified: true,
+              manualOffsets: draftLocation.manualOffsets || { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
+              nearbyMosques: draftLocation.nearbyMosques || [],
+              groundingLinks: [
+                {
+                  title: `${loc.name} - Google Maps`,
+                  uri: `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`,
+                },
+              ],
+            };
+            setDraftLocation(resolved);
+            setDraftMethod(
+              revData.calculationMethod ||
+                getSuggestedCalculationMethod(resolved.countryCode, resolved.country)
+            );
+            setIsDetectingGps(false);
+            return;
+          }
+        } catch {
+          // Fall back cleanly below
+        }
+
+        // Fallback only matches a known city if genuinely within ~2.5 degrees (~250 km)
+        let closest: LocationInfo | null = null;
         let minDist = Infinity;
-        for (const dist of BD_DISTRICTS) {
+        for (const dist of allLocations) {
           const d = Math.hypot(dist.lat - latitude, dist.lng - longitude);
           if (d < minDist) {
             minDist = d;
@@ -198,52 +282,61 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           }
         }
 
-        const instantLoc: LocationInfo = {
-          name: `${closest.name} (GPS)`,
-          nameBn: `${closest.nameBn} (জিপিএস)`,
-          nameAr: closest.nameAr,
-          lat: latitude,
-          lng: longitude,
-          country: 'Bangladesh (GPS)',
-          formattedAddress: `${closest.nameBn}, বাংলাদেশ (লাইভ জিপিএস)`,
-          isMapsVerified: true,
-          manualOffsets: draftLocation.manualOffsets || { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
-          nearbyMosques: [
-            {
-              title: `${closest.nameBn} কেন্দ্রীয় জামে মসজিদ`,
-              uri: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(closest.nameBn + ' কেন্দ্রীয় জামে মসজিদ')}`,
-              address: `${closest.nameBn}, বাংলাদেশ`,
-            },
-          ],
-          groundingLinks: [
-            {
-              title: `${closest.nameBn} - Google Maps Coordinates`,
-              uri: `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`,
-            },
-          ],
-        };
-
-        // Immediately update with GPS data so user sees instant success
-        setDraftLocation(instantLoc);
-        setIsDetectingGps(false);
-
-        // Enhance with server Google Maps Grounding in background
-        try {
-          await handleSearchGoogleMaps('', { lat: latitude, lng: longitude });
-        } catch {
-          // already has valid instantLoc, no error needed
+        if (closest && minDist <= 2.5) {
+          const nearLoc: LocationInfo = {
+            ...closest,
+            name: `${closest.name} (GPS)`,
+            nameBn: `${closest.nameBn} (জিপিএস)`,
+            lat: latitude,
+            lng: longitude,
+            formattedAddress: `${closest.name}, ${closest.country}`,
+            isMapsVerified: true,
+            manualOffsets: draftLocation.manualOffsets || { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
+            nearbyMosques: [],
+            groundingLinks: [
+              {
+                title: `${closest.name} - Google Maps`,
+                uri: `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`,
+              },
+            ],
+          };
+          setDraftLocation(nearLoc);
+          setDraftMethod(getSuggestedCalculationMethod(closest.countryCode, closest.country));
+        } else {
+          const approxOffsetMin = Math.round(longitude / 15) * 60;
+          setDraftLocation({
+            name: `GPS (${latitude.toFixed(2)}, ${longitude.toFixed(2)})`,
+            nameBn: `বর্তমান অবস্থান (${latitude.toFixed(2)}, ${longitude.toFixed(2)})`,
+            nameAr: 'الموقع الحالي',
+            lat: latitude,
+            lng: longitude,
+            country: 'International',
+            utcOffsetMinutes: approxOffsetMin,
+            formattedAddress: `${latitude.toFixed(4)}°, ${longitude.toFixed(4)}°`,
+            isMapsVerified: true,
+            manualOffsets: draftLocation.manualOffsets || { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
+            nearbyMosques: [],
+            groundingLinks: [
+              {
+                title: 'Google Maps Coordinates',
+                uri: `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`,
+              },
+            ],
+          });
+          setDraftMethod('MWL');
         }
+        setIsDetectingGps(false);
       },
       (err) => {
         setIsDetectingGps(false);
         console.warn('Geolocation denied or timed out:', err);
         setMapsError(
           language === 'bn'
-            ? 'জিপিএস অনুমতি দেওয়া হয়নি। নিচের তালিকা বা সার্চ বক্স থেকে আপনার এলাকা বেছে নিন।'
-            : 'GPS location denied or unavailable. Please choose from list or search.'
+            ? 'জিপিএস অনুমতি দেওয়া হয়নি। বিশ্বব্যাপী সার্চ বক্স বা ম্যাপস থেকে আপনার শহর বেছে নিন।'
+            : 'GPS location denied or unavailable. Please search any city worldwide or tap on the map.'
         );
       },
-      { timeout: 8000, enableHighAccuracy: true }
+      { timeout: 10000, enableHighAccuracy: true }
     );
   };
 
@@ -257,6 +350,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
       nearbyMosques: [],
       groundingLinks: [],
     });
+    setDraftMethod(getSuggestedCalculationMethod(loc.countryCode, loc.country));
     setActiveTab('maps');
   };
 
@@ -376,25 +470,25 @@ export const LocationModal: React.FC<LocationModalProps> = ({
             }`}
           >
             <Building2 className="w-3.5 h-3.5" />
-            <span>{language === 'bn' ? 'জেলা তালিকা' : 'Districts'}</span>
+            <span>{language === 'bn' ? 'শহর / জেলা' : 'Cities'}</span>
           </button>
         </div>
 
-        {/* TAB 1: GOOGLE MAPS REAL-TIME SEARCH */}
+        {/* TAB 1: WORLDWIDE GOOGLE MAPS & MOSQUE SEARCH */}
         {activeTab === 'maps' && (
           <div className="overflow-y-auto flex-1 space-y-3.5 pr-1 text-xs">
             {/* Search Input Box */}
             <div className="space-y-2">
-              <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                <span>{language === 'bn' ? 'নির্দিষ্ট এলাকা বা পাড়ার নাম লিখুন:' : 'Search neighborhood, area or mosque:'}</span>
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
+              <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between gap-2 flex-wrap">
+                <span>{language === 'bn' ? 'যেকোনো দেশ, শহর বা এলাকার নাম লিখুন:' : 'Search any city, area or country worldwide:'}</span>
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                  Google Maps Grounding
+                  Worldwide Google Maps
                 </span>
               </label>
 
               <div className="flex gap-2">
-                <div className="relative flex-1">
+                <div className="relative flex-1 min-w-0">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
@@ -408,8 +502,8 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                     }}
                     placeholder={
                       language === 'bn'
-                        ? 'উদা: মিরপুর ১০, উত্তরা, গুলশান, সিলেট সদর, মক্কা...'
-                        : 'e.g. Mirpur 10, Gulshan 2, Uttara Sector 7...'
+                        ? 'যেমন: ঢাকা, মিরপুর, মক্কা, লন্ডন, নিউ ইয়র্ক, দুবাই...'
+                        : 'e.g. Dhaka, Makkah, London, New York, Dubai, Tokyo...'
                     }
                     className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#131D38] border border-slate-300 dark:border-[#1E2D55] text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#21409A]"
                   />
@@ -419,7 +513,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                   type="button"
                   onClick={() => handleSearchGoogleMaps()}
                   disabled={isSearchingMaps}
-                  className="px-4 py-2.5 rounded-2xl bg-[#21409A] hover:bg-[#18327E] text-white font-bold text-xs flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-3.5 sm:px-4 py-2.5 rounded-2xl bg-[#21409A] hover:bg-[#18327E] text-white font-bold text-xs flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSearchingMaps ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -430,30 +524,34 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                 </button>
               </div>
 
-              {/* Quick One-tap Popular Area Badges */}
+              {/* Worldwide Quick One-tap Area Badges */}
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                  {language === 'bn' ? 'জনপ্রিয় এলাকা:' : 'Quick Areas:'}
+                  {language === 'bn' ? 'জনপ্রিয় শহর:' : 'Quick Cities:'}
                 </span>
                 {[
-                  { nameBn: 'মিরপুর ১০', q: 'Mirpur 10, Dhaka' },
-                  { nameBn: 'ধানমন্ডি ২৭', q: 'Dhanmondi 27, Dhaka' },
-                  { nameBn: 'উত্তরা সেক্টর ৭', q: 'Uttara Sector 7, Dhaka' },
-                  { nameBn: 'গুলশান ২', q: 'Gulshan 2, Dhaka' },
-                  { nameBn: 'কক্সবাজার সমুদ্র সৈকত', q: 'Cox\'s Bazar' },
-                  { nameBn: 'সিলেট হযরত শাহজালাল মাজার', q: 'Sylhet Shahjalal Mazar' },
-                  { nameBn: 'মক্কা আল-মুকাররমা', q: 'Makkah Al Mukarramah' },
+                  { labelBn: 'ঢাকা', labelEn: 'Dhaka', q: 'Dhaka, Bangladesh' },
+                  { labelBn: 'চট্টগ্রাম', labelEn: 'Chattogram', q: 'Chattogram, Bangladesh' },
+                  { labelBn: 'সিলেট', labelEn: 'Sylhet', q: 'Sylhet, Bangladesh' },
+                  { labelBn: 'মক্কা', labelEn: 'Makkah', q: 'Makkah, Saudi Arabia' },
+                  { labelBn: 'মদিনা', labelEn: 'Madinah', q: 'Madinah, Saudi Arabia' },
+                  { labelBn: 'দুবাই', labelEn: 'Dubai', q: 'Dubai, UAE' },
+                  { labelBn: 'লন্ডন', labelEn: 'London', q: 'London, UK' },
+                  { labelBn: 'নিউ ইয়র্ক', labelEn: 'New York', q: 'New York, USA' },
+                  { labelBn: 'কুয়ালালামপুর', labelEn: 'Kuala Lumpur', q: 'Kuala Lumpur, Malaysia' },
+                  { labelBn: 'টোকিও', labelEn: 'Tokyo', q: 'Tokyo, Japan' },
                 ].map((item, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => {
-                      setSearchQuery(item.nameBn);
+                      const label = language === 'bn' ? item.labelBn : item.labelEn;
+                      setSearchQuery(label);
                       handleSearchGoogleMaps(item.q);
                     }}
                     className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#131D38] dark:hover:bg-[#1C2B52] border border-slate-200 dark:border-[#1E2D55] text-[10px] text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
                   >
-                    {item.nameBn}
+                    {language === 'bn' ? item.labelBn : item.labelEn}
                   </button>
                 ))}
               </div>
@@ -466,11 +564,11 @@ export const LocationModal: React.FC<LocationModalProps> = ({
               disabled={isDetectingGps || isSearchingMaps}
               className="w-full py-2.5 px-3 rounded-2xl bg-linear-to-r from-[#21409A]/10 via-[#F8E8ED] to-[#21409A]/10 dark:from-[#10235A]/60 dark:via-[#131D38] dark:to-[#10235A]/60 border border-[#21409A]/30 dark:border-[#1E2D55] text-[#21409A] dark:text-[#E9B7C3] text-xs font-bold hover:bg-[#E9B7C3]/30 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
             >
-              <Crosshair className={`w-4 h-4 ${isDetectingGps ? 'animate-spin' : ''}`} />
-              <span>
+              <Crosshair className={`w-4 h-4 shrink-0 ${isDetectingGps ? 'animate-spin' : ''}`} />
+              <span className="truncate">
                 {isDetectingGps
-                  ? (language === 'bn' ? 'জিপিএস ও ম্যাপস ডেটা খোঁজা হচ্ছে...' : 'Detecting GPS & Maps Area...')
-                  : (language === 'bn' ? 'আমার বর্তমান জিপিএস অবস্থান গুগল ম্যাপসে শনাক্ত করুন' : 'Auto-Detect Current GPS via Google Maps')}
+                  ? (language === 'bn' ? 'বিশ্বব্যাপী জিপিএস অবস্থান শনাক্ত হচ্ছে...' : 'Detecting Worldwide GPS Position...')
+                  : (language === 'bn' ? 'আমার বর্তমান জিপিএস অবস্থান গুগল ম্যাপসে আপডেট করুন' : 'Auto-Detect My Current GPS Location')}
               </span>
             </button>
 
@@ -537,57 +635,23 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                 </div>
               </div>
 
-              {/* GOOGLE MAPS GROUNDING LINKS & NEARBY MOSQUES (MANDATORY PER GUIDELINES) */}
-              {((draftLocation.nearbyMosques && draftLocation.nearbyMosques.length > 0) ||
-                (draftLocation.groundingLinks && draftLocation.groundingLinks.length > 0)) && (
-                <div className="space-y-2 pt-1 border-t border-slate-200 dark:border-[#1E2D55]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-rose-500" />
-                      <span>{language === 'bn' ? 'আশেপাশের মসজিদ ও গুগল ম্যাপস লিঙ্ক:' : 'Nearby Mosques & Google Maps Links:'}</span>
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      {draftLocation.nearbyMosques?.length || draftLocation.groundingLinks?.length} টি স্থান
-                    </span>
-                  </div>
-
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                    {(draftLocation.nearbyMosques && draftLocation.nearbyMosques.length > 0
-                      ? draftLocation.nearbyMosques
-                      : draftLocation.groundingLinks || []
-                    ).map((link: GroundingMapLink, idx: number) => (
-                      <a
-                        key={idx}
-                        href={link.uri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="group flex items-center justify-between p-2 rounded-xl bg-white dark:bg-[#0E1528] border border-slate-200 dark:border-[#1E2D55] hover:border-[#21409A] dark:hover:border-[#E9B7C3] hover:shadow-xs transition-all text-left"
-                      >
-                        <div className="min-w-0 pr-2">
-                          <div className="text-[11px] font-bold text-[#21409A] dark:text-[#E9B7C3] group-hover:underline flex items-center gap-1 truncate">
-                            <span>🕌</span>
-                            <span className="truncate">{link.title}</span>
-                          </div>
-                          {link.address && (
-                            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                              {link.address}
-                            </p>
-                          )}
-                          {link.snippet && (
-                            <p className="text-[9.5px] text-slate-400 italic line-clamp-1 mt-0.5">
-                              "{link.snippet}"
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1 text-[10px] font-semibold text-[#21409A] dark:text-[#E9B7C3] shrink-0">
-                          <span>Google Maps</span>
-                          <ExternalLink className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                        </div>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {/* Interactive Worldwide Google Maps & Live Nearby Mosques */}
+              <div className="pt-1 border-t border-slate-200 dark:border-[#1E2D55]">
+                <WorldwideMosqueMap
+                  language={language}
+                  location={draftLocation}
+                  onSelectLocation={(loc, suggestedMethod) => {
+                    setDraftLocation(loc);
+                    if (suggestedMethod) {
+                      setDraftMethod(suggestedMethod);
+                    }
+                  }}
+                  compact={true}
+                  showSearchBar={false}
+                  showMosqueList={true}
+                  allowTapToSetLocation={true}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -683,7 +747,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                 type="text"
                 value={presetSearch}
                 onChange={(e) => setPresetSearch(e.target.value)}
-                placeholder={language === 'bn' ? 'জেলার নাম লিখুন...' : 'Search BD district or global city...'}
+                placeholder={language === 'bn' ? 'বিশ্বব্যাপী শহর বা জেলার নাম লিখুন...' : 'Search any BD district or global city...'}
                 className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-[#131D38] border border-slate-300 dark:border-[#1E2D55] text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-1 focus:ring-[#21409A]"
               />
             </div>

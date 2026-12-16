@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppLanguage, HadithItem } from '../types';
 import { HADITHS_LIST } from '../data/hadithData';
+import { normalizeQuranArabic } from '../data/quranData';
 import { triggerHaptic, speakAyahTranslation, stopSpeechAudio } from '../utils/audioPlayer';
 import {
   BookOpen,
@@ -36,13 +37,17 @@ export interface FetchedHadith {
   gradeEn: string;
 }
 
-// Curated list of high-virtue, authentic Sahih al-Bukhari hadith numbers
-// Covering Faith (Iman), Good Character, Salah, Knowledge, Charity, Truthfulness, Parents, Forgiveness
+// Curated list of 160 high-virtue, authentic Sahih al-Bukhari hadith numbers
+// Covering Faith (Iman), Knowledge, Prayer, Charity, Fasting, Good Character, Parents, Supplications & Forgiveness
 const CURATED_BUKHARI_NUMBERS = [
-  1, 2, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 21, 24, 25, 26, 30, 39, 41, 42,
-  47, 50, 52, 53, 56, 58, 60, 68, 70, 71, 73, 79, 87, 98, 100, 101, 142, 143,
-  144, 238, 250, 300, 500, 505, 506, 608, 647, 650, 700, 1000, 1145, 1400,
-  2000, 2442, 3559, 5027, 6011, 6018, 6094, 6407, 6412, 6491,
+  1, 2, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 21, 24, 25, 26, 28, 30, 33, 38,
+  39, 41, 42, 47, 50, 52, 53, 56, 58, 60, 68, 69, 70, 71, 73, 79, 87, 98, 100, 101,
+  142, 143, 144, 238, 250, 300, 477, 500, 505, 506, 527, 528, 608, 645, 647, 650, 660, 700, 887, 893,
+  935, 1000, 1145, 1283, 1400, 1417, 1418, 1429, 1442, 1445, 1469, 1901, 1923, 2000, 2067, 2072, 2320, 2387, 2442, 2466,
+  2654, 2736, 2989, 3293, 3461, 3559, 4205, 4937, 5025, 5027, 5304, 5351, 5352, 5376, 5534, 5641, 5971, 5984, 6011, 6014,
+  6016, 6018, 6064, 6065, 6094, 6114, 6116, 6117, 6168, 6306, 6307, 6309, 6324, 6405, 6406, 6407, 6412, 6416, 6446, 6474,
+  6490, 6491, 6927, 7376, 7502, 7503, 7505, 7506, 7507, 7510, 7514, 7515, 7520, 7524, 7532, 7535, 7540, 7548, 7550, 7555,
+  7560, 7563, 7386, 7391, 7392, 7400, 7405, 7410, 7415, 7420, 7435, 7440, 7448, 7460, 7470, 7480, 7490, 7495, 7498, 7500,
 ];
 
 // Clean API response text (remove publication bracketed notes like "(আধুনিক প্রকাশনী... ইসলামিক ফাউন্ডেশন...)")
@@ -248,7 +253,7 @@ export const DailyHadithWidget: React.FC<DailyHadithWidgetProps> = ({
     const title = isBn ? 'আজকের হাদিস' : 'Daily Hadith';
     const body = isBn ? hadith.translationBn : (hadith.translationEn || hadith.translationBn);
     const source = isBn ? hadith.sourceBn : hadith.sourceEn;
-    const shareText = `🕌 ${title} (নূর কুরআন):\n\n${hadith.arabic ? `${hadith.arabic}\n\n` : ''}"${body}"\n\n— ${source} (${isBn ? hadith.gradeBn : hadith.gradeEn})\n\nনূর কুরআন (Noor Quran) অ্যাপ থেকে সংগৃহীত।`;
+    const shareText = `🕌 ${title} (Deen Day):\n\n${hadith.arabic ? `${hadith.arabic}\n\n` : ''}"${body}"\n\n— ${source} (${isBn ? hadith.gradeBn : hadith.gradeEn})\n\nDeen Day অ্যাপ থেকে সংগৃহীত।`;
 
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       try {
@@ -269,7 +274,7 @@ export const DailyHadithWidget: React.FC<DailyHadithWidgetProps> = ({
     const source = isBn ? hadith.sourceBn : hadith.sourceEn;
     const shareData = {
       title: isBn ? 'দৈনিক সহিহ হাদিস' : 'Daily Sahih Hadith',
-      text: `"${body}"\n\n— ${source}\n(নূর কুরআন)`,
+      text: `"${body}"\n\n— ${source}\n(Deen Day)`,
     };
 
     if (typeof navigator !== 'undefined' && navigator.share) {
@@ -335,19 +340,19 @@ export const DailyHadithWidget: React.FC<DailyHadithWidgetProps> = ({
       className="rounded-3xl bg-white dark:bg-[#142042] border border-[#E7D9DE] dark:border-[#1C2D5A] shadow-2xs hover:shadow-xs transition-all overflow-hidden p-4 sm:p-5 space-y-3.5 relative"
     >
       {/* 1. Header: Icon, Title, Authenticity Badge & Actions */}
-      <div className="flex items-start justify-between gap-2.5 border-b border-[#E7D9DE]/70 dark:border-[#1C2D5A] pb-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#E7D9DE]/70 dark:border-[#1C2D5A] pb-3">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[190px]">
           <div className="w-10 h-10 rounded-2xl bg-linear-to-br from-teal-500/15 via-teal-600/10 to-emerald-500/15 dark:from-teal-400/20 dark:to-emerald-400/10 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 border border-teal-500/25 shadow-2xs">
             <BookOpen className="w-5 h-5 stroke-[2.2]" />
           </div>
 
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <h3 className="text-sm sm:text-base font-extrabold text-[#123234] dark:text-white leading-tight">
+              <h3 className="text-sm sm:text-base font-extrabold text-[#123234] dark:text-white leading-tight whitespace-nowrap">
                 {isBn ? 'দৈনিক হাদিস' : 'Daily Hadith'}
               </h3>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                <ShieldCheck className="w-3 h-3" />
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                <ShieldCheck className="w-3 h-3 shrink-0" />
                 <span>{isBn ? hadith.gradeBn : hadith.gradeEn}</span>
               </span>
             </div>
@@ -360,16 +365,16 @@ export const DailyHadithWidget: React.FC<DailyHadithWidgetProps> = ({
         </div>
 
         {/* Header Action Buttons: Shuffle / Random + Copy/Share */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0 ml-auto">
           <button
             type="button"
             onClick={handleFetchRandomHadith}
             disabled={loading}
-            className="flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:text-teal-800 dark:hover:text-teal-200 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100/70 dark:hover:bg-teal-900/60 px-2.5 py-1.5 rounded-xl border border-teal-200/60 dark:border-teal-800/50 transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
+            className="flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:text-teal-800 dark:hover:text-teal-200 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100/70 dark:hover:bg-teal-900/60 px-2.5 py-1.5 rounded-xl border border-teal-200/60 dark:border-teal-800/50 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
             title={isBn ? 'অন্য একটি হাদিস লোড করুন' : 'Fetch another random Hadith'}
           >
-            <RotateCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span className="hidden xs:inline text-[11px]">
+            <RotateCw className={`w-3.5 h-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
+            <span className="text-[11px]">
               {isBn ? 'অন্য হাদিস' : 'New Hadith'}
             </span>
           </button>
@@ -392,7 +397,7 @@ export const DailyHadithWidget: React.FC<DailyHadithWidgetProps> = ({
             className="font-uthmani text-lg sm:text-xl lg:text-2xl leading-loose text-center text-[#123234] dark:text-[#F3FAF9] font-bold select-text px-1"
             dir="rtl"
           >
-            {hadith.arabic}
+            {normalizeQuranArabic(hadith.arabic)}
           </p>
         </div>
       )}

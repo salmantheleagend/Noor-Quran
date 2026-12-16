@@ -1,4 +1,5 @@
 import { SurahMeta, AyahItem } from '../types';
+import { CURATED_INDOPAK_VERSES } from './quranIndoPakOffline';
 import {
   convertPhoneticToBengali,
   normalizeArabicWithCompleteTashkeel,
@@ -1085,36 +1086,149 @@ export const CURATED_SURAH_DATA: Record<number, AyahItem[]> = {
   ]
 };
 
-// Universal helper to strip any leading Bismillah from Ayah 1 of Surahs 2-114
+// Universal helper to strip any leading Bismillah from Ayah 1 of Surahs 2-114 (supports both Uthmani & Indo-Pak)
 export function stripBismillahPrefix(text: string): string {
   if (!text) return '';
-  // Match any Bismillah prefix up to the end of Ar-Raheem / Al-Raheem with any unicode variation or diacritics
   const cleaned = text
-    .replace(/^[\s\uFEFF\u200B\u200C]*بِ?سْ?مِ?[\s\S]*?(?:ٱلرَّحِيمِ|الرَّحِيمِ|ٱلرَّحِيْمِ|الرَّحِيمِ|الرحيم|ٱلرحيم)[\s\u06D6-\u06ED]*/u, '')
+    .replace(
+      /^[\s\uFEFF\u200B\u200C\u200F]*ب[\u064B-\u065F\u06E1]*س[\u064B-\u065F\u06E1]*م[\u064B-\u065F\u06E1]*[\s\S]*?(?:ٱلرَّحِيمِ|الرَّحِيمِ|ٱلرَّحِيْمِ|الرَّحِيۡمِ|الرَّحِيمِ|الرحيم|ٱلرحيم)[\s\u06D6-\u06ED]*/u,
+      ''
+    )
     .trim();
   return cleaned || text;
 }
 
-// Converts complex/archaic Quranic diacritics into crystal-clear, standard readable Uthmani Arabic (Quran.com compliant)
-export function normalizeQuranArabic(text: string): string {
+// Preserves 100% of authentic Noorani / Hafezi Indo-Pak glyphs (Jobor, Jer, Pesh, Dui Pesh, Khara Jobor/Jer, Ulta Pesh, Jazm)
+export function cleanIndoPakQuranText(text: string): string {
   if (!text) return '';
   return text
-    // Strip tatweel/kashida (\u0640) that produces horizontal connecting bars or "---" between letters
-    .replace(/\u0640/g, '')
-    // Replace archaic Quranic head of khah with standard clear circular sukun (so it never looks like a pesh)
+    .replace(/[\uE000-\uF8FF\u200B\u200C\u200F\uFEFF\u2002\u25CC]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const JAZM_CONSONANTS = 'بتثجحخدذرزسشصضطظعغفقكلمنأؤئ';
+const HAS_ARABIC_HARAKAT_RE = /[\u064B-\u0652\u06E1]/;
+const DIACRITIC_AFTER_RE = /[\u064B-\u065F\u0670\u06D6-\u06ED]/;
+const SUN_LETTERS_RE = /[تثدذرزسشصضطظلن]/;
+const ARABIC_LETTER_RE = /[ء-يٱ-ۓ\u06CC]/;
+
+// Restores standard Sukun/Jazm (ْ / \u0652) marks on vowelled Uthmani words where Uthmani script omits them
+export function ensureQuranJazm(text: string): string {
+  if (!text) return '';
+  return text.replace(/(<[^>]+>)|([^\s<>]+)/g, (match: string, htmlTag: string | undefined, token: string | undefined): string => {
+    if (htmlTag) return htmlTag;
+    if (!token) return match;
+    if (!HAS_ARABIC_HARAKAT_RE.test(token)) return token;
+
+    const chars: string[] = Array.from(token);
+    let out = '';
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      out += ch;
+
+      const next = chars[i + 1];
+      if (next && DIACRITIC_AFTER_RE.test(next)) continue;
+
+      if (JAZM_CONSONANTS.includes(ch)) {
+        if (ch === 'ل' && next === 'ا') {
+          continue;
+        }
+
+        if (ch === 'ل' && next && SUN_LETTERS_RE.test(next)) {
+          const afterNext = chars[i + 2];
+          const afterNext2 = chars[i + 3];
+          if (afterNext === '\u0651' || afterNext2 === '\u0651') {
+            continue;
+          }
+        }
+
+        out += '\u0652';
+        continue;
+      }
+
+      if (ch === 'ه' && next && ARABIC_LETTER_RE.test(next)) {
+        out += '\u0652';
+        continue;
+      }
+
+      if (ch === 'و' && chars[i - 1] === '\u064E') {
+        out += '\u0652';
+        continue;
+      }
+
+      if (ch === 'ي' && chars[i - 1] === '\u064E' && next && ARABIC_LETTER_RE.test(next)) {
+        out += '\u0652';
+      }
+    }
+    return out;
+  });
+}
+
+// Converts Uthmani diacritics into readable Arabic while preserving Khara Jobor seats (ـٰ)
+export function normalizeQuranArabic(text: string): string {
+  if (!text) return '';
+  const cleaned = text
+    // Strip stray tatweel except when carrying Khara Jobor (\u0670)
+    .replace(/\u0640(?!\u0670)/g, '')
+    // Replace archaic head of khah (\u06E1) with standard circular Sukun/Jazm (\u0652) for Uthmani fonts
     .replace(/\u06E1/g, '\u0652')
-    // Remove small low meem / iqlab markers that distort tanween into weird shapes
-    .replace(/\u06ED/g, '')
-    // Also remove small high meem if directly attached to tanween
+    // Remove stray low/below-letter decorative marks & literal dotted circles
+    .replace(/[\u065C\u06E3\u06EA\u06EC\u06ED\u25CC\uE000-\uF8FF]/g, '')
+    // Remove small high meem if directly attached to tanween
     .replace(/([\u064B\u064C\u064D])\u06E2/g, '$1')
     // Normalize archaic small high madda to standard madda
     .replace(/\u06E4/g, '\u0653')
-    // Remove any accidental stray ASCII dashes or underline symbols inside text
     .replace(/[-_—–]+/g, ' ')
-    // Remove zero-width non-breaking spaces or BOM
-    .replace(/[\uFEFF\u200B\u200C]/g, '')
+    .replace(/[\uFEFF\u200B\u200C\u200F]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  return ensureQuranJazm(cleaned);
+}
+
+const TAJWEED_CLUSTER_TRAIL = '[\\u064B-\\u065F\\u0670\\u06DF-\\u06E8\\u06ED]*';
+const TAJWEED_SINGLE_PASS_RE = new RegExp(
+  [
+    // 1. Red: Ghunnah (Noon/Meem with Shaddah + all attached combining marks)
+    `([نم]\\u0651${TAJWEED_CLUSTER_TRAIL})`,
+    // 2. Purple: Madd (letter + optional marks + madda, or Alif Maddah)
+    `([ء-يٱ-ۓ\\u06CC\\u06D2]${TAJWEED_CLUSTER_TRAIL}[\\u0653\\u06E4]${TAJWEED_CLUSTER_TRAIL}|آ${TAJWEED_CLUSTER_TRAIL})`,
+    // 3. Blue: Qalqalah (Qaf, Taa, Baa, Jeem, Daal with sukun/jazm)
+    `([قطبجد][\\u0652\\u06E1]${TAJWEED_CLUSTER_TRAIL})`,
+    // 4. Green: Idgham (Yaa/Farsi Yaa, Waw, Raa, Lam with Shaddah + all attached marks)
+    `([يورل\\u06CC]\\u0651${TAJWEED_CLUSTER_TRAIL})`,
+    // 5. Orange: Ikhfa
+    `([ء-يٱ-ۓ\\u06CC][\\u0651]?[\\u064B\\u064C\\u064D]${TAJWEED_CLUSTER_TRAIL}(?=[اٱى\\u06CC]?\\s*[تثجدذزسشصضطظفقك])|ن(?:[\\u0652\\u06E1]${TAJWEED_CLUSTER_TRAIL})?(?=\\s*[تثجدذزسشصضطظفقك]))`,
+    // 6. Gray: Standalone Quranic pause signs
+    `([ۚۖۗۘۙۛؕ])`,
+  ].join('|'),
+  'g'
+);
+
+// Single-pass Tajweed colorizer that keeps every Arabic base letter paired with all its combining diacritics
+export function applyAccessibleTajweed(rawArabic: string, isIndoPak = false): string {
+  if (!rawArabic) return '';
+  const normalized = isIndoPak ? cleanIndoPakQuranText(rawArabic) : normalizeQuranArabic(rawArabic);
+  return normalized.replace(
+    TAJWEED_SINGLE_PASS_RE,
+    (
+      match: string,
+      ghunnah?: string,
+      madd?: string,
+      qalqalah?: string,
+      idgham?: string,
+      ikhfa?: string,
+      waqf?: string
+    ): string => {
+      if (ghunnah) return `<span class="tajweed-ghunnah">${ghunnah}</span>`;
+      if (madd) return `<span class="tajweed-madd">${madd}</span>`;
+      if (qalqalah) return `<span class="tajweed-qalqalah">${qalqalah}</span>`;
+      if (idgham) return `<span class="tajweed-idgham">${idgham}</span>`;
+      if (ikhfa) return `<span class="tajweed-ikhfa">${ikhfa}</span>`;
+      if (waqf) return `<span class="tajweed-waqf">${waqf}</span>`;
+      return match;
+    }
+  );
 }
 
 // Universal helper to strip redundant Bismillah translation from Ayah 1 of Surahs 2-114
@@ -1197,20 +1311,32 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
 
   // 1. If in curated offline dataset, verify it contains 100% of the surah's ayahs
   const curated = CURATED_SURAH_DATA[surahNumber];
+  const curatedIndoPak = CURATED_INDOPAK_VERSES[surahNumber];
   if (curated && targetCount > 0 && curated.length === targetCount) {
-    return curated;
+    return curated.map((item, idx) => {
+      const normalized = normalizeQuranArabic(item.textArabic);
+      const rawIndoPak = curatedIndoPak?.[idx];
+      const textIndoPak = rawIndoPak ? cleanIndoPakQuranText(rawIndoPak) : undefined;
+      return {
+        ...item,
+        textArabic: normalized,
+        textArabicTajweed: applyAccessibleTajweed(normalized, false),
+        textIndoPak,
+        textIndoPakTajweed: textIndoPak ? applyAccessibleTajweed(textIndoPak, true) : undefined,
+      };
+    });
   }
 
   // 2. If in memory cache, verify completeness
   if (SURAH_CACHE.has(surahNumber)) {
     const cached = SURAH_CACHE.get(surahNumber)!;
-    if (targetCount > 0 && cached.length === targetCount) {
+    if (targetCount > 0 && cached.length === targetCount && cached[0]?.textIndoPak) {
       return cached;
     }
   }
 
-  // 3. Check persistent offline cache in localStorage (v10 cache key)
-  const cacheKey = `noor_quran_surah_cache_v10_${surahNumber}`;
+  // 3. Check persistent offline cache in localStorage (v15 with authentic Noorani/Indo-Pak + Uthmani)
+  const cacheKey = `noor_quran_surah_cache_v15_${surahNumber}`;
   if (typeof window !== 'undefined') {
     try {
       const stored = localStorage.getItem(cacheKey);
@@ -1229,26 +1355,33 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
   }
 
   try {
-    // Fetch authentic Madinah Mushaf Arabic text with COMPLETE Tashkeel & Harakat (quran-uthmani),
-    // Bengali translation (bn.bengali) and English translation (en.sahih)
+    // Fetch both Madinah Uthmani + Translations AND Authentic Noorani/Indo-Pak Script
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 12000);
 
-    let resp = await fetch(
-      `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,bn.bengali,en.sahih`,
-      { signal: controller.signal }
-    );
+    const [uthmaniResp, indopakResp] = await Promise.all([
+      fetch(
+        `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,bn.bengali,en.sahih`,
+        { signal: controller.signal }
+      ),
+      fetch(
+        `https://api.quran.com/api/v4/quran/verses/indopak?chapter_number=${surahNumber}`,
+        { signal: controller.signal }
+      ).catch(() => null),
+    ]);
     clearTimeout(timeoutId);
 
-    // Fallback to lighter edition without English if timeout/error
-    if (!resp.ok) {
-      resp = await fetch(
+    let mainResp = uthmaniResp;
+    if (!mainResp.ok) {
+      mainResp = await fetch(
         `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,bn.bengali`
       );
     }
 
-    if (!resp.ok) throw new Error('Failed to fetch surah data');
-    const json = await resp.json();
+    if (!mainResp.ok) throw new Error('Failed to fetch surah data');
+    const json = await mainResp.json();
+    const indopakJson = indopakResp && indopakResp.ok ? await indopakResp.json().catch(() => null) : null;
+    const indopakVerses: { verse_key?: string; text_indopak?: string }[] = indopakJson?.verses || [];
 
     if (json.data && Array.isArray(json.data) && json.data.length >= 2) {
       const arabicAyahs = json.data[0].ayahs;
@@ -1258,18 +1391,19 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
       const items: AyahItem[] = arabicAyahs.map(
         (ar: { numberInSurah: number; number: number; text: string; juz: number; page: number; sajdah: boolean }, idx: number) => {
           let textAr = normalizeQuranArabic(ar.text);
+          let rawIndoPak = indopakVerses[idx]?.text_indopak ? cleanIndoPakQuranText(indopakVerses[idx].text_indopak!) : undefined;
           let bnTranslation = bengaliAyahs[idx]?.text || '';
           let enTranslation = englishAyahs[idx]?.text || '';
 
-          // For Surahs 2-114, strip repeated Bismillah prefix from Ayah 1 (as Bismillah header is already shown above)
-          // For Surah 1 (Al-Fatihah), Bismillah IS Ayah 1 and MUST be preserved!
           if (surahNumber !== 1 && (idx === 0 || /^[\s\uFEFF]*بِ?سْ?مِ?/u.test(textAr))) {
             textAr = stripBismillahPrefix(textAr);
+            if (rawIndoPak) {
+              rawIndoPak = cleanIndoPakQuranText(stripBismillahPrefix(rawIndoPak));
+            }
             bnTranslation = stripBismillahFromTranslation(bnTranslation, 'bn');
             enTranslation = stripBismillahFromTranslation(enTranslation, 'en');
           }
 
-          // Generate authentic pronunciation with full vocalization
           const bnPronunciation = getBengaliPronunciation(
             surahNumber,
             ar.numberInSurah,
@@ -1277,17 +1411,16 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
             ''
           );
 
-          // Precise automatic Tajweed markup parser:
-          const tajweedAr = textAr
-            .replace(/(إِنَّ|أَنَّ|ثُمَّ|عَمَّ|مِّن|مَّآ|[نم][َّّ])/g, '<span class="tajweed-ghunnah">$1</span>')
-            .replace(/([قطبجد][ْۡ])/g, '<span class="tajweed-qalqalah">$1</span>')
-            .replace(/([ء-يٱ-ۓ][\u064B-\u065F\u0670]?[\u0653\u06E4]|آ|ۤ)/g, '<span class="tajweed-madd">$1</span>');
+          const tajweedAr = applyAccessibleTajweed(textAr, false);
+          const tajweedIndoPak = rawIndoPak ? applyAccessibleTajweed(rawIndoPak, true) : undefined;
 
           return {
             numberInSurah: ar.numberInSurah,
             numberInQuran: ar.number,
             textArabic: textAr,
             textArabicTajweed: tajweedAr,
+            textIndoPak: rawIndoPak,
+            textIndoPakTajweed: tajweedIndoPak,
             transliterationBn: bnPronunciation,
             translationBn: bnTranslation,
             translationEn: enTranslation,
@@ -1314,6 +1447,5 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
     console.warn(`Could not fetch live surah ${surahNumber}:`, err);
   }
 
-  // If live fetch failed and no cache exists, return empty array so UI can show clean retry state
   return [];
 }

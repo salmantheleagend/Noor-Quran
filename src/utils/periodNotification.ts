@@ -80,7 +80,7 @@ export function checkAndTriggerPeriodNotification(): void {
     const lastNotified = localStorage.getItem(NOTIFIED_DATE_KEY);
     if (lastNotified === todayStr) return;
 
-    const title = 'নূর কুরআন - তাহরাত ও স্বাস্থ্য রিমাইন্ডার';
+    const title = 'Deen Day - তাহরাত ও স্বাস্থ্য রিমাইন্ডার';
     const body = status.isActive
       ? 'আপনার মাসিক চক্রের দিন চলমান। নামাজ ও রোজা থেকে বিরতি ও প্রয়োজনীয় বিশ্রাম নিন।'
       : status.daysRemaining === 0
@@ -89,8 +89,8 @@ export function checkAndTriggerPeriodNotification(): void {
 
     new Notification(title, {
       body,
-      icon: '/favicon.ico',
-      badge: '/favicon.ico',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
     });
 
     localStorage.setItem(NOTIFIED_DATE_KEY, todayStr);

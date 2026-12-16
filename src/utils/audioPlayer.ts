@@ -12,38 +12,30 @@ export interface ReciterInfo {
 
 export const QURAN_RECITERS: ReciterInfo[] = [
   {
+    id: 'ghamadi',
+    name: 'Saad Al-Ghamdi',
+    nameBn: 'সাআদ আল-গামদি',
+    nameAr: 'سعد الغامدي',
+    subfolder: 'Ghamadi_40kbps',
+  },
+  {
     id: 'alafasy',
     name: 'Mishary Rashid Alafasy',
-    nameBn: 'মিশারী রশিদ আল-আফাসী',
+    nameBn: 'মিশারি রশিদ আল-আফাসি',
     nameAr: 'مشاري راشد العفاسي',
     subfolder: 'Alafasy_128kbps',
   },
-  {
-    id: 'abdulbasit',
-    name: 'Abdul Basit Murattal',
-    nameBn: 'আব্দুল বাসেত (মুরাত্তাল)',
-    nameAr: 'عبد الباسط عبد الصمد',
-    subfolder: 'Abdul_Basit_Murattal_192kbps',
-  },
-  {
-    id: 'sudais',
-    name: 'Abdur-Rahman As-Sudais',
-    nameBn: 'আব্দুর রহমান আস-সুদাইস (ইমামে কাবা)',
-    nameAr: 'عبد الرحمن السديس',
-    subfolder: 'Abdurrahmaan_As-Sudais_192kbps',
-  },
-  {
-    id: 'muaiqly',
-    name: 'Maher Al-Muaiqly',
-    nameBn: 'মাহের আল-মুয়াইক্বিলী',
-    nameAr: 'ماهر المعيقلي',
-    subfolder: 'MaherAlMuaiqly128kbps',
-  },
 ];
+
+export function normalizeReciterId(reciterId?: string | null): 'ghamadi' | 'alafasy' {
+  if (reciterId === 'ghamadi') return 'ghamadi';
+  return 'alafasy';
+}
 
 // Helper to format 3-digit surah and ayah (e.g., Surah 1 Ayah 1 -> "001001.mp3")
 export function getAyahAudioUrl(surahNum: number, ayahNum: number, reciterId: string = 'alafasy'): string {
-  const reciter = QURAN_RECITERS.find(r => r.id === reciterId) || QURAN_RECITERS[0];
+  const safeId = normalizeReciterId(reciterId);
+  const reciter = QURAN_RECITERS.find(r => r.id === safeId) || QURAN_RECITERS[1];
   const s = surahNum.toString().padStart(3, '0');
   const a = ayahNum.toString().padStart(3, '0');
   return `https://everyayah.com/data/${reciter.subfolder}/${s}${a}.mp3`;
@@ -52,16 +44,9 @@ export function getAyahAudioUrl(surahNum: number, ayahNum: number, reciterId: st
 // Full Surah audio URL (from high-speed Quran CDN)
 export function getSurahAudioUrl(surahNum: number, reciterId: string = 'alafasy'): string {
   const s = surahNum.toString().padStart(3, '0');
-  if (reciterId === 'abdulbasit') {
-    return `https://server7.mp3quran.net/basit/${s}.mp3`;
+  if (normalizeReciterId(reciterId) === 'ghamadi') {
+    return `https://server7.mp3quran.net/s_gmd/${s}.mp3`;
   }
-  if (reciterId === 'sudais') {
-    return `https://server11.mp3quran.net/sds/${s}.mp3`;
-  }
-  if (reciterId === 'muaiqly') {
-    return `https://server12.mp3quran.net/maher/${s}.mp3`;
-  }
-  // Default Alafasy
   return `https://server8.mp3quran.net/afs/${s}.mp3`;
 }
 
@@ -321,28 +306,123 @@ export function playTasbeehClick(): void {
   }
 }
 
-// Play melodic Adhan preview chime / bell notification
-export function playAdhanTone(): void {
-  if (typeof window === 'undefined' || !window.AudioContext) return;
+export type AdhanPresetId = 'makkah' | 'madinah' | 'alaqsa' | 'mishary' | 'chime';
+
+export interface AdhanPresetInfo {
+  id: AdhanPresetId;
+  nameBn: string;
+  nameEn: string;
+  descBn: string;
+  descEn: string;
+}
+
+export const ADHAN_PRESETS: AdhanPresetInfo[] = [
+  {
+    id: 'makkah',
+    nameBn: 'মক্কা হারামাইন সুর',
+    nameEn: 'Makkah Haramain Tone',
+    descBn: 'গাম্ভীর্যপূর্ণ ও সুমধুর মাকাম হিজাজ সুর',
+    descEn: 'Majestic Hijaz inspired chime melody',
+  },
+  {
+    id: 'madinah',
+    nameBn: 'মদিনা শান্ত সুর',
+    nameEn: 'Madinah Serene Tone',
+    descBn: 'হৃদয়স্পর্শী ও প্রশান্তিদায়ক মাকাম রাস্ত সুর',
+    descEn: 'Peaceful Madani Maqam Rast cadence',
+  },
+  {
+    id: 'alaqsa',
+    nameBn: 'আল-আকসা আযান আবহ',
+    nameEn: 'Al-Aqsa Devotional Tone',
+    descBn: 'মধুর ও ধ্যানমগ্ন বায়াতী মাকামের ধ্বনি',
+    descEn: 'Deep devotional Bayati resonant chords',
+  },
+  {
+    id: 'mishary',
+    nameBn: 'মিশারী রশিদ স্টাইল',
+    nameEn: 'Mishary Melodic Style',
+    descBn: 'আধুনিক ও স্পষ্ট আধ্যাত্মিক সুরের ধারা',
+    descEn: 'Clear uplifting harmonic sequence',
+  },
+  {
+    id: 'chime',
+    nameBn: 'সফট চাইম অ্যালার্ট',
+    nameEn: 'Gentle Reminder Chime',
+    descBn: 'হালকা ও মার্জিত রিমাইন্ডার বেল',
+    descEn: 'Minimal subtle bell alert',
+  },
+];
+
+// Play melodic Adhan preview chime / bell notification tailored to preset
+export function playAdhanTone(preset: AdhanPresetId = 'makkah'): void {
+  if (typeof window === 'undefined') return;
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+
   try {
-    const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-    const notes = [440, 554.37, 659.25, 880]; // A major arpeggio
-    notes.forEach((freq, idx) => {
+    const ctx = new AudioCtx();
+    const sequences: Record<AdhanPresetId, { notes: number[]; step: number; dur: number; wave: OscillatorType; gain: number }> = {
+      makkah: {
+        // E-F-G#-A Hijaz inspired ascending & settling cadence
+        notes: [329.63, 349.23, 415.30, 440.0, 523.25, 440.0],
+        step: 0.24,
+        dur: 0.65,
+        wave: 'triangle',
+        gain: 0.16,
+      },
+      madinah: {
+        // Warm soft Rast motif
+        notes: [293.66, 329.63, 392.0, 440.0, 392.0],
+        step: 0.26,
+        dur: 0.72,
+        wave: 'sine',
+        gain: 0.18,
+      },
+      alaqsa: {
+        // Deep resonant Bayati cadence
+        notes: [261.63, 293.66, 349.23, 329.63, 261.63],
+        step: 0.28,
+        dur: 0.75,
+        wave: 'triangle',
+        gain: 0.16,
+      },
+      mishary: {
+        // Bright spiritual arpeggio
+        notes: [392.0, 493.88, 587.33, 659.25, 587.33, 783.99],
+        step: 0.2,
+        dur: 0.6,
+        wave: 'sine',
+        gain: 0.15,
+      },
+      chime: {
+        // Clean minimal chime
+        notes: [523.25, 659.25, 783.99],
+        step: 0.18,
+        dur: 0.45,
+        wave: 'sine',
+        gain: 0.14,
+      },
+    };
+
+    const seq = sequences[preset] || sequences.makkah;
+    seq.notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      const startTime = ctx.currentTime + idx * 0.22;
+      const startTime = ctx.currentTime + idx * seq.step;
 
-      osc.type = 'triangle';
+      osc.type = seq.wave;
       osc.frequency.setValueAtTime(freq, startTime);
 
-      gain.gain.setValueAtTime(0.15, startTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.5);
+      gain.gain.setValueAtTime(0.001, startTime);
+      gain.gain.linearRampToValueAtTime(seq.gain, startTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + seq.dur);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
 
       osc.start(startTime);
-      osc.stop(startTime + 0.5);
+      osc.stop(startTime + seq.dur);
     });
   } catch {
     // Ignore audio restriction

@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { triggerHaptic } from '../utils/audioPlayer';
+import { normalizeQuranArabic } from '../data/quranData';
 
 interface HadithSectionProps {
   language: AppLanguage;
@@ -32,7 +33,7 @@ export const HadithSection: React.FC<HadithSectionProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const handleShareHadith = (hadith: HadithItem) => {
-    const text = `হাদিস: ${hadith.titleBn}\n\n${hadith.arabic}\n\nঅনুবাদ: "${hadith.translationBn}"\n\nসূত্র: ${hadith.sourceBn}\nব্যাখ্যা: ${hadith.explanationBn}\n\n(নূর কুরআন)`;
+    const text = `হাদিস: ${hadith.titleBn}\n\n${hadith.arabic}\n\nঅনুবাদ: "${hadith.translationBn}"\n\nসূত্র: ${hadith.sourceBn}\nব্যাখ্যা: ${hadith.explanationBn}\n\n(Deen Day)`;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(text);
       setCopiedId(hadith.id);
@@ -55,15 +56,20 @@ export const HadithSection: React.FC<HadithSectionProps> = ({
   return (
     <div className="pb-24 pt-2 px-3 sm:px-4 max-w-2xl mx-auto space-y-4">
       {/* Header */}
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-          {t.hadith}
-        </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          {language === 'bn'
-            ? 'সহিহ বুখারি, সহিহ মুসলিম ও বিশুদ্ধ উৎস হতে শিক্ষণীয় নির্বাচিত হাদিস সম্ভার'
-            : 'Selected authentic Hadiths compiled from Sahih Bukhari, Sahih Muslim and verified sources'}
-        </p>
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            {t.hadith}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {language === 'bn'
+              ? 'সহিহ বুখারি, সহিহ মুসলিম ও বিশুদ্ধ উৎস হতে শিক্ষণীয় নির্বাচিত হাদিস সম্ভার'
+              : 'Selected authentic Hadiths compiled from Sahih Bukhari, Sahih Muslim and verified sources'}
+          </p>
+        </div>
+        <span className="px-3 py-1 rounded-full bg-[#F8E8ED] dark:bg-[#10235A] text-[#21409A] dark:text-[#E9B7C3] text-xs font-bold border border-[#E7D9DE] dark:border-[#24386E] shrink-0">
+          {language === 'bn' ? `${filteredHadiths.length}টি হাদিস` : `${filteredHadiths.length} Hadiths`}
+        </span>
       </div>
 
       {/* Search Input */}
@@ -144,7 +150,7 @@ export const HadithSection: React.FC<HadithSectionProps> = ({
 
               {/* Arabic */}
               <p className="font-arabic text-xl leading-loose text-right text-[#10235A] dark:text-white block mb-2" dir="rtl">
-                {hadith.arabic}
+                {normalizeQuranArabic(hadith.arabic)}
               </p>
 
               {/* Translation */}

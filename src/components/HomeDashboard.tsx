@@ -10,9 +10,9 @@ import {
   getRunningNaflPrayer,
   getNaflPrayersList,
 } from '../utils/prayerTimes';
-import { HADITHS_LIST } from '../data/hadithData';
 import { PrayerHeroCard } from './PrayerHeroCard';
 import { NaflHeroCard } from './NaflHeroCard';
+import { normalizeQuranArabic } from '../data/quranData';
 import {
   getPeriodApproachingStatus,
   checkAndTriggerPeriodNotification,
@@ -43,18 +43,25 @@ import {
   Bookmark,
   CheckCircle2,
   MapPin,
+  Calculator,
+  Bell,
 } from 'lucide-react';
 import { triggerHaptic, speakArabic } from '../utils/audioPlayer';
 import heroMosqueArt from '../assets/images/islamic_hero_mosque_1790957336258.jpg';
 import { getQuranLastRead, QuranLastRead } from '../utils/quranTracker';
 import { getAyyamBizStatus } from '../utils/ayyamBiz';
-import { DailyPrayerStreakCard } from './DailyPrayerStreakCard';
-import { PrayerWeeklyChartCard } from './PrayerWeeklyChartCard';
 import { DailyAyahWidget } from './DailyAyahWidget';
 import { DailyHadithWidget } from './DailyHadithWidget';
 import { DailyRuqyahCard } from './DailyRuqyahCard';
-import { CustomizeHomeModal } from './CustomizeHomeModal';
 import { UserPreferences } from '../types';
+import {
+  getNotificationPermission,
+  isNotificationSupported,
+  isInEmbeddedFrame,
+  savePrayerNotificationSettings,
+  getPrayerNotificationSettings,
+} from '../utils/prayerNotifications';
+import { enableDailyNotificationsWithWelcome } from '../utils/dailyNotifications';
 
 interface HomeDashboardProps {
   language: AppLanguage;
@@ -65,6 +72,9 @@ interface HomeDashboardProps {
   onUpdatePreferences?: (partial: Partial<UserPreferences>) => void;
   onNavigate: (tab: string, extra?: unknown) => void;
   onOpenLocationModal: () => void;
+  locationPermState?: 'prompt' | 'granted' | 'denied' | 'unsupported';
+  isDetectingLocation?: boolean;
+  onDetectAutoLocation?: () => void;
   ramadanMode: boolean;
   onToggleRamadanMode?: () => void;
 }
@@ -74,35 +84,97 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   gender,
   location,
   prayerTimes,
-  preferences,
-  onUpdatePreferences,
   onNavigate,
   onOpenLocationModal,
+  locationPermState = 'granted',
+  isDetectingLocation = false,
+  onDetectAutoLocation,
   ramadanMode,
   onToggleRamadanMode,
 }) => {
   const t = TRANSLATIONS[language];
   const [now, setNow] = useState<Date>(new Date());
-  const [copiedHadith, setCopiedHadith] = useState(false);
   const [activeHomeView, setActiveHomeView] = useState<'standard' | 'ramadan'>('standard');
   const [showDuaType, setShowDuaType] = useState<'iftar' | 'niyyah'>('iftar');
   const [lastReadQuran, setLastReadQuran] = useState<QuranLastRead | null>(() => getQuranLastRead());
   const [showAyyamBizNiyyah, setShowAyyamBizNiyyah] = useState<boolean>(false);
   const [ayyamBizDismissed, setAyyamBizDismissed] = useState<boolean>(false);
-  const [showCustomizeModal, setShowCustomizeModal] = useState<boolean>(false);
-  const [showExtraWidgets, setShowExtraWidgets] = useState<boolean>(false);
+  const [showMorningEveningQuls, setShowMorningEveningQuls] = useState<boolean>(false);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermission()
+  );
+  const [notifBannerDismissed, setNotifBannerDismissed] = useState<boolean>(false);
+  const [gpsBannerDismissed, setGpsBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('noor_quran_location_setup_done_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [expandedHomeBenefits, setExpandedHomeBenefits] = useState<Record<string, boolean>>({});
+  const [isEnablingNotif, setIsEnablingNotif] = useState<boolean>(false);
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
 
-  // Check if a widget is enabled (Focused calm default by specification)
-  const isWidgetEnabled = (widgetId: string): boolean => {
-    if (!preferences?.homeWidgets || preferences.homeWidgets.length === 0) {
-      return (
-        widgetId === 'continueQuran' ||
-        widgetId === 'dailyRuqyah' ||
-        widgetId === 'quickAccess'
+  const toggleHomeBenefit = (key: string) => {
+    triggerHaptic(10);
+    setExpandedHomeBenefits((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  useEffect(() => {
+    let setupDone = false;
+    try {
+      setupDone = localStorage.getItem('noor_quran_location_setup_done_v1') === 'true';
+    } catch {
+      // ignore
+    }
+    if (setupDone || locationPermState === 'granted' || location?.isMapsVerified) {
+      try {
+        localStorage.setItem('noor_quran_location_setup_done_v1', 'true');
+      } catch {
+        // ignore
+      }
+      setGpsBannerDismissed(true);
+    }
+  }, [locationPermState, location]);
+
+  useEffect(() => {
+    const syncPerm = () => setNotifPerm(getNotificationPermission());
+    window.addEventListener('prayer_notification_permission_changed', syncPerm);
+    window.addEventListener('focus', syncPerm);
+    return () => {
+      window.removeEventListener('prayer_notification_permission_changed', syncPerm);
+      window.removeEventListener('focus', syncPerm);
+    };
+  }, []);
+
+  const handleQuickEnableNotifications = async () => {
+    triggerHaptic(20);
+    setIsEnablingNotif(true);
+    setNotifFeedback(null);
+    const res = await enableDailyNotificationsWithWelcome(language);
+    setNotifPerm(res.permission);
+    if (res.granted) {
+      const pSettings = getPrayerNotificationSettings();
+      savePrayerNotificationSettings({
+        ...pSettings,
+        enabled: true,
+        reminderOffsetMinutes: pSettings.reminderOffsetMinutes || 15,
+      });
+    } else {
+      const embedded = isInEmbeddedFrame();
+      setNotifFeedback(
+        language === 'bn'
+          ? embedded
+            ? 'প্রিভিউ মোডে ব্রাউজার নোটিফিকেশন আটকে দিয়েছে। সরাসরি ব্রাউজারে খুললে ফোনের নোটিফিকেশন চালু হবে।'
+            : res.permission === 'unsupported'
+            ? 'এই ব্রাউজারে সরাসরি নোটিফিকেশন সাপোর্ট নেই। Chrome-এ খুলে Home Screen-এ ইনস্টল করুন।'
+            : 'ফোনের ব্রাউজার সেটিংস থেকে এই সাইটের Notifications “Allow” করে দিন।'
+          : embedded
+          ? 'Notifications are blocked inside embedded preview. Open directly in a browser tab.'
+          : 'Please allow Notifications in your browser Site Settings.'
       );
     }
-    const found = preferences.homeWidgets.find((w) => w.id === widgetId);
-    return found ? found.enabled : false;
+    setIsEnablingNotif(false);
   };
 
   // 1-second timer for live countdown
@@ -213,12 +285,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const strokeWidth = 10;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (fastingProgressPercent / 100) * circumference;
-
-  // Today's Hadith
-  const dayOfYear = Math.floor(
-    (now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / (1000 * 60 * 60 * 24)
-  );
-  const todayHadith = HADITHS_LIST[dayOfYear % HADITHS_LIST.length];
 
   // Period countdown status for female users
   const [periodStatus, setPeriodStatus] = useState<PeriodNotificationStatus | null>(null);
@@ -386,20 +452,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         },
       ];
 
-  const handleCopyHadith = () => {
-    const hadithText = language === 'bn' ? todayHadith.translationBn : (todayHadith.translationEn || todayHadith.translationBn);
-    const hadithSource = language === 'bn' ? todayHadith.sourceBn : (todayHadith.source || todayHadith.sourceBn);
-    const hadithTitle = language === 'bn' ? 'আজকের হাদিস' : 'Daily Hadith';
-    const appBrand = language === 'bn' ? '(নূর কুরআন - ইসলামিক কম্প্যানিয়ন)' : '(Noor Quran - Islamic Companion)';
-    const shareText = `${hadithTitle}:\n"${hadithText}"\n— ${hadithSource}\n\n${appBrand}`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(shareText);
-      setCopiedHadith(true);
-      triggerHaptic(20);
-      setTimeout(() => setCopiedHadith(false), 2000);
-    }
-  };
-
   const gregorianDateStr = now.toLocaleDateString(
     language === 'bn' ? 'bn-BD' : language === 'ar' ? 'ar-EG' : 'en-US',
     {
@@ -437,16 +489,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       </div>
 
       {/* 2. Prayer / Ramadan Mode Segmented Selector */}
-      <div className="grid grid-cols-2 gap-1 p-1 bg-[#F8E8ED]/70 dark:bg-[#10235A]/50 rounded-2xl text-xs font-semibold border border-[#E7D9DE]/60 dark:border-[#1C2D5A]">
+      <div className="grid grid-cols-2 gap-1 p-1 bg-[#F3FAF9] dark:bg-[#083B40]/60 rounded-2xl text-xs font-semibold border border-[#D7E9E7] dark:border-[#13545A]">
         <button
           onClick={() => {
             triggerHaptic(15);
             setActiveHomeView('standard');
           }}
-          className={`py-2 rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`min-h-[40px] py-2 rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
             activeHomeView === 'standard'
-              ? 'bg-[#21409A] text-white shadow-xs font-bold'
-              : 'text-[#10235A] dark:text-slate-300 hover:text-[#21409A]'
+              ? 'bg-[#0F5F62] text-white shadow-xs font-bold'
+              : 'text-[#123234] dark:text-[#B9E2DD]/80 hover:text-[#0F5F62]'
           }`}
         >
           <Clock className="w-3.5 h-3.5" />
@@ -461,19 +513,19 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               onToggleRamadanMode();
             }
           }}
-          className={`py-2 rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`min-h-[40px] py-2 rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
             activeHomeView === 'ramadan'
-              ? 'bg-[#21409A] text-white shadow-xs font-bold'
-              : 'text-[#10235A] dark:text-slate-300 hover:text-[#21409A]'
+              ? 'bg-[#0F5F62] text-white shadow-xs font-bold'
+              : 'text-[#123234] dark:text-[#B9E2DD]/80 hover:text-[#0F5F62]'
           }`}
         >
-          <Moon className="w-3.5 h-3.5 text-[#E9B7C3]" />
+          <Moon className="w-3.5 h-3.5 text-[#B9E2DD]" />
           <span>{language === 'bn' ? 'রমাদান ও রোজা মোড' : 'Ramadan & Fasting Mode'}</span>
         </button>
       </div>
 
       {/* 3. PRAYER HERO CARD (Standard vs Ramadan Fasting) */}
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="wait" initial={false}>
         {activeHomeView === 'ramadan' ? (
           <motion.div
             key="ramadan"
@@ -483,7 +535,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             transition={{ duration: 0.2, ease: 'easeOut' }}
             className="space-y-3"
           >
-            {/* Ramadan Hero Card with Deep Sapphire & Rose Quartz */}
+            {/* Ramadan Hero Card (Deep Teal + Pearl) */}
             <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#083B40] via-[#0b484e] to-[#062c30] text-white shadow-md border border-[#13545A] p-5">
               <img
                 src={heroMosqueArt}
@@ -497,7 +549,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               />
 
               <div className="relative z-10 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs uppercase tracking-wider text-[#B9E2DD] font-bold flex items-center gap-1.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-[#B9E2DD] animate-pulse" />
                     {language === 'bn'
@@ -584,7 +636,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
                   <div className="p-2.5 rounded-2xl bg-[#0C454B]/80 backdrop-blur-xs border border-[#13545A] space-y-1">
                     <div className="flex items-center gap-1.5 text-[11px] text-[#B9E2DD]">
-                      <Sunrise className="w-3.5 h-3.5 text-amber-300" />
+                      <Sunrise className="w-3.5 h-3.5 text-[#B9E2DD]" />
                       <span className="font-semibold text-white truncate">{t.sunrise}</span>
                     </div>
                     <span className="text-base font-bold font-mono text-white block">
@@ -595,12 +647,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     </span>
                   </div>
 
-                  <div className="p-2.5 rounded-2xl bg-[#0C454B]/80 backdrop-blur-xs border border-[#13545A] space-y-1 ring-1 ring-orange-400/30">
+                  <div className="p-2.5 rounded-2xl bg-[#0C454B]/80 backdrop-blur-xs border border-[#13545A] space-y-1">
                     <div className="flex items-center gap-1.5 text-[11px] text-[#B9E2DD]">
-                      <Sunset className="w-3.5 h-3.5 text-orange-400" />
+                      <Sunset className="w-3.5 h-3.5 text-[#B9E2DD]" />
                       <span className="font-semibold text-white truncate">{t.sunset || (language === 'bn' ? 'সূর্যাস্ত' : 'Sunset')}</span>
                     </div>
-                    <span className="text-base font-bold font-mono text-orange-200 block">
+                    <span className="text-base font-bold font-mono text-white block">
                       {formatPrayerTime12h(prayerTimes.sunset, language)}
                     </span>
                     <span className="text-[9px] text-[#B9E2DD]/80 block truncate">
@@ -624,76 +676,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </div>
             </div>
 
-            {/* 5 DAILY PRAYER TIME CARDS - SUBTLE PULSING GLOW FOR ACTIVE WAQT */}
-            <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
-              {dailyPrayerWaqts.map((item) => {
-                const isActive = waqtStatus.currentWaqt === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onNavigate('prayer')}
-                    className={`relative p-2 sm:p-2.5 rounded-2xl flex flex-col items-center justify-between text-center transition-all duration-300 cursor-pointer min-h-[72px] sm:min-h-[78px] border ${
-                      isActive
-                        ? 'prayer-active-glow ring-2 ring-[#0F5F62] dark:ring-[#B9E2DD] bg-[#F3FAF9] dark:bg-[#083B40] border-[#0F5F62] dark:border-[#B9E2DD] text-[#0F5F62] dark:text-[#B9E2DD] shadow-md z-10'
-                        : 'bg-white dark:bg-[#083B40]/40 border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 text-[#123234] dark:text-slate-200 hover:border-[#0F5F62]/40 hover:bg-[#F3FAF9]/50 dark:hover:bg-[#083B40]/60 shadow-2xs'
-                    }`}
-                    title={
-                      language === 'bn'
-                        ? `${item.label} সালাতের সময়সূচি দেখুন${isActive ? ' (চলমান ওয়াক্ত)' : ''}`
-                        : `View ${item.label} prayer time${isActive ? ' (Active Waqt)' : ''}`
-                    }
-                    aria-label={`${item.label}: ${formatPrayerTime12h(item.time, language)}${isActive ? ' Active' : ''}`}
-                  >
-                    {/* Active Waqt Pill Tag */}
-                    {isActive && (
-                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#0F5F62] text-white dark:bg-[#B9E2DD] dark:text-[#083B40] text-[8px] font-black uppercase tracking-wider shadow-xs flex items-center gap-1 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-white dark:bg-[#083B40] animate-ping" />
-                        <span>{language === 'bn' ? 'চলমান' : 'Active'}</span>
-                      </span>
-                    )}
-
-                    {/* Waqt Icon */}
-                    <span className="text-sm sm:text-base select-none leading-none pt-0.5">
-                      {item.icon}
-                    </span>
-
-                    {/* Waqt Name */}
-                    <span
-                      className={`text-[10px] xs:text-[10.5px] sm:text-xs font-bold truncate max-w-full leading-tight mt-0.5 ${
-                        isActive
-                          ? 'text-[#0F5F62] dark:text-[#B9E2DD] font-black'
-                          : 'text-[#123234] dark:text-slate-200'
-                      }`}
-                    >
-                      {item.label}
-                    </span>
-
-                    {/* Waqt Time */}
-                    <span
-                      className={`text-[9.5px] xs:text-[10.5px] sm:text-[11.5px] font-bold font-mono tabular-nums leading-none pb-0.5 ${
-                        isActive
-                          ? 'text-[#0F5F62] dark:text-[#B9E2DD] font-black'
-                          : 'text-[#123234]/80 dark:text-slate-300'
-                      }`}
-                    >
-                      {formatPrayerTime12h(item.time, language)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
             {/* Ramadan Duas Card */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#142042] border border-[#E7D9DE] dark:border-[#1C2D5A] shadow-2xs space-y-3">
-              <div className="flex items-center justify-between border-b border-[#E7D9DE]/60 dark:border-[#1C2D5A] pb-2">
-                <div className="flex items-center gap-1.5 bg-[#F8E8ED] dark:bg-[#10235A] p-0.5 rounded-xl text-xs font-semibold">
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] shadow-2xs space-y-3">
+              <div className="flex items-center justify-between border-b border-[#D7E9E7] dark:border-[#13545A] pb-2">
+                <div className="flex items-center gap-1.5 bg-[#F3FAF9] dark:bg-[#083B40] p-0.5 rounded-xl text-xs font-semibold">
                   <button
                     onClick={() => setShowDuaType('iftar')}
                     className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                       showDuaType === 'iftar'
-                        ? 'bg-[#21409A] text-white shadow-xs'
-                        : 'text-[#10235A] dark:text-slate-300'
+                        ? 'bg-[#0F5F62] text-white shadow-xs'
+                        : 'text-[#123234] dark:text-[#B9E2DD]'
                     }`}
                   >
                     {language === 'bn' ? 'ইফতারের দোয়া' : 'Iftar Dua'}
@@ -702,8 +694,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     onClick={() => setShowDuaType('niyyah')}
                     className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                       showDuaType === 'niyyah'
-                        ? 'bg-[#21409A] text-white shadow-xs'
-                        : 'text-[#10235A] dark:text-slate-300'
+                        ? 'bg-[#0F5F62] text-white shadow-xs'
+                        : 'text-[#123234] dark:text-[#B9E2DD]'
                     }`}
                   >
                     {language === 'bn' ? 'রোজার নিয়ত' : 'Fasting Intention'}
@@ -718,7 +710,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         : 'نَوَيْتُ أَنْ أَصُومَ غَدًا مِنْ شَهْرِ رَمَضَانَ الْمُبَارَكِ'
                     )
                   }
-                  className="w-8 h-8 rounded-xl flex items-center justify-center text-[#21409A] dark:text-[#E9B7C3] hover:bg-[#F8E8ED] dark:hover:bg-[#10235A] transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-[#0F5F62] dark:text-[#B9E2DD] hover:bg-[#F3FAF9] dark:hover:bg-[#083B40] transition-colors cursor-pointer"
                   title={language === 'bn' ? 'উচ্চারণ শুনুন' : 'Listen audio'}
                 >
                   <Volume2 className="w-4 h-4" />
@@ -727,39 +719,39 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
               {showDuaType === 'iftar' ? (
                 <div className="space-y-2 text-xs">
-                  <p className="font-uthmani text-lg leading-loose text-right text-[#10235A] dark:text-white font-bold block" dir="rtl">
-                    ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الأَجْرُ إِنْ شَاءَ اللَّهُ
+                  <p className="font-uthmani text-lg leading-loose text-right text-[#123234] dark:text-white font-bold block" dir="rtl">
+                    {normalizeQuranArabic('ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الأَجْرُ إِنْ شَاءَ اللَّهُ')}
                   </p>
-                  <p className="text-[#1F2937] dark:text-[#F8E8ED] font-medium text-left block" dir="ltr">
+                  <p className="text-[#123234] dark:text-[#F3FAF9] font-medium text-left block" dir="ltr">
                     {language === 'bn'
                       ? 'উচ্চারণ: যাহাবায জামাউ ওয়াবতাল্লাতিল উরূক্বু ওয়া সাবাতাল আজরু ইনশাআল্লাহ।'
                       : "Pronunciation: Dhahabadh-dhama'u wabtallatil 'urooqu wa thabatal ajru insha'Allah."}
                   </p>
-                  <p className="text-[#1F2937] dark:text-slate-200 font-medium text-left block" dir="ltr">
+                  <p className="text-[#5E7475] dark:text-slate-200 font-medium text-left block" dir="ltr">
                     {language === 'bn'
                       ? 'অর্থ: "পিপাসা দূর হলো, শিরা-উপশিরা সিক্ত হলো এবং ইনশাআল্লাহ প্রতিদান ও সওয়াব নির্ধারিত হলো।"'
                       : 'Meaning: "The thirst is gone, the veins are moistened, and the reward is confirmed, if Allah wills."'}
                   </p>
-                  <span className="text-[10px] text-[#6B7280] dark:text-slate-400 block pt-1 text-left" dir="ltr">
+                  <span className="text-[10px] text-[#5E7475] dark:text-slate-400 block pt-1 text-left" dir="ltr">
                     {language === 'bn' ? 'সূত্র: সুনান আবু দাউদ: ২৩৫৭ (সহিহ)' : 'Source: Sunan Abi Dawud: 2357 (Sahih)'}
                   </span>
                 </div>
               ) : (
                 <div className="space-y-2 text-xs">
-                  <p className="font-uthmani text-lg leading-loose text-right text-[#10235A] dark:text-white font-bold block" dir="rtl">
-                    نَوَيْتُ أَنْ أَصُومَ غَدًا مِنْ شَهْرِ رَمَضَانَ الْمُبَارَكِ فَرْضًا لَكَ يَا اللَّهُ
+                  <p className="font-uthmani text-lg leading-loose text-right text-[#123234] dark:text-white font-bold block" dir="rtl">
+                    {normalizeQuranArabic('نَوَيْتُ أَنْ أَصُومَ غَدًا مِنْ شَهْرِ رَمَضَانَ الْمُبَارَكِ فَرْضًا لَكَ يَا اللَّهُ')}
                   </p>
-                  <p className="text-[#1F2937] dark:text-[#F8E8ED] font-medium text-left block" dir="ltr">
+                  <p className="text-[#123234] dark:text-[#F3FAF9] font-medium text-left block" dir="ltr">
                     {language === 'bn'
                       ? 'উচ্চারণ: নাওয়াইতু আন আসূমা গাদাম মিন শাহরি রামাদানাল মুবারাকি ফারদাল্লাকা ইয়া আল্লাহ।'
                       : 'Pronunciation: Nawaytu an asooma ghadan min shahri Ramadanal mubaraki fardallaka ya Allah.'}
                   </p>
-                  <p className="text-[#1F2937] dark:text-slate-200 font-medium text-left block" dir="ltr">
+                  <p className="text-[#5E7475] dark:text-slate-200 font-medium text-left block" dir="ltr">
                     {language === 'bn'
                       ? 'অর্থ: "হে আল্লাহ! আমি আগামীকাল পবিত্র রমাদান মাসের আপনার নির্দেশিত ফরজ রোজা রাখার আন্তরিক নিয়ত করছি।"'
                       : 'Meaning: "O Allah, I intend to observe the obligatory fast of tomorrow in the blessed month of Ramadan for Your sake."'}
                   </p>
-                  <span className="text-[10px] text-[#6B7280] dark:text-slate-400 block pt-1 text-left" dir="ltr">
+                  <span className="text-[10px] text-[#5E7475] dark:text-slate-400 block pt-1 text-left" dir="ltr">
                     {language === 'bn'
                       ? 'জ্ঞাতব্য: মুখে উচ্চারণ জরুরি নয়, অন্তরের দৃঢ় সংকল্পই নিয়তের জন্য যথেষ্ট।'
                       : 'Note: Verbal utterance is not mandatory; sincere intention in the heart is sufficient.'}
@@ -787,73 +779,500 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               getWaqtName={getWaqtName}
               formatPrayerTime12h={formatPrayerTime12h}
             />
-
-            {/* 5 DAILY PRAYER TIME CARDS - SUBTLE PULSING GLOW GUIDES ATTENTION TO CURRENT ACTIVE WAQT */}
-            <div className="grid grid-cols-5 gap-1.5 sm:gap-2 pt-0.5">
-              {dailyPrayerWaqts.map((item) => {
-                const isActive = waqtStatus.currentWaqt === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onNavigate('prayer')}
-                    className={`relative p-2 sm:p-2.5 rounded-2xl flex flex-col items-center justify-between text-center transition-all duration-300 cursor-pointer min-h-[72px] sm:min-h-[78px] border ${
-                      isActive
-                        ? 'prayer-active-glow ring-2 ring-[#0F5F62] dark:ring-[#B9E2DD] bg-[#F3FAF9] dark:bg-[#083B40] border-[#0F5F62] dark:border-[#B9E2DD] text-[#0F5F62] dark:text-[#B9E2DD] shadow-md z-10'
-                        : 'bg-white dark:bg-[#083B40]/40 border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 text-[#123234] dark:text-slate-200 hover:border-[#0F5F62]/40 hover:bg-[#F3FAF9]/50 dark:hover:bg-[#083B40]/60 shadow-2xs'
-                    }`}
-                    title={
-                      language === 'bn'
-                        ? `${item.label} সালাতের সময়সূচি দেখুন${isActive ? ' (চলমান ওয়াক্ত)' : ''}`
-                        : `View ${item.label} prayer time${isActive ? ' (Active Waqt)' : ''}`
-                    }
-                    aria-label={`${item.label}: ${formatPrayerTime12h(item.time, language)}${isActive ? ' Active' : ''}`}
-                  >
-                    {/* Active Waqt Pill Tag */}
-                    {isActive && (
-                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#0F5F62] text-white dark:bg-[#B9E2DD] dark:text-[#083B40] text-[8px] font-black uppercase tracking-wider shadow-xs flex items-center gap-1 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-white dark:bg-[#083B40] animate-ping" />
-                        <span>{language === 'bn' ? 'চলমান' : 'Active'}</span>
-                      </span>
-                    )}
-
-                    {/* Waqt Icon */}
-                    <span className="text-sm sm:text-base select-none leading-none pt-0.5">
-                      {item.icon}
-                    </span>
-
-                    {/* Waqt Name */}
-                    <span
-                      className={`text-[10px] xs:text-[10.5px] sm:text-xs font-bold truncate max-w-full leading-tight mt-0.5 ${
-                        isActive
-                          ? 'text-[#0F5F62] dark:text-[#B9E2DD] font-black'
-                          : 'text-[#123234] dark:text-slate-200'
-                      }`}
-                    >
-                      {item.label}
-                    </span>
-
-                    {/* Waqt Time */}
-                    <span
-                      className={`text-[9.5px] xs:text-[10.5px] sm:text-[11.5px] font-bold font-mono tabular-nums leading-none pb-0.5 ${
-                        isActive
-                          ? 'text-[#0F5F62] dark:text-[#B9E2DD] font-black'
-                          : 'text-[#123234]/80 dark:text-slate-300'
-                      }`}
-                    >
-                      {formatPrayerTime12h(item.time, language)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
           </motion.div>
         )}
       </AnimatePresence>
 
+      {/* SHARED 5 DAILY PRAYER TIME CARDS (Single unified strip for both modes) */}
+      <div className="grid grid-cols-5 gap-1.5 sm:gap-2 pt-0.5">
+        {dailyPrayerWaqts.map((item) => {
+          const isActive = waqtStatus.currentWaqt === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onNavigate('prayer')}
+              className={`relative p-2 sm:p-2.5 rounded-2xl flex flex-col items-center justify-between text-center transition-all duration-300 cursor-pointer min-h-[72px] sm:min-h-[78px] border ${
+                isActive
+                  ? 'prayer-active-glow ring-2 ring-[#0F5F62] dark:ring-[#B9E2DD] bg-[#F3FAF9] dark:bg-[#083B40] border-[#0F5F62] dark:border-[#B9E2DD] text-[#0F5F62] dark:text-[#B9E2DD] shadow-md z-10'
+                  : 'bg-white dark:bg-[#083B40]/40 border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 text-[#123234] dark:text-slate-200 hover:border-[#0F5F62]/40 hover:bg-[#F3FAF9]/50 dark:hover:bg-[#083B40]/60 shadow-2xs'
+              }`}
+              title={
+                language === 'bn'
+                  ? `${item.label} সালাতের সময়সূচি দেখুন${isActive ? ' (চলমান ওয়াক্ত)' : ''}`
+                  : `View ${item.label} prayer time${isActive ? ' (Active Waqt)' : ''}`
+              }
+              aria-label={`${item.label}: ${formatPrayerTime12h(item.time, language)}${isActive ? ' Active' : ''}`}
+            >
+              {isActive && (
+                <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#0F5F62] text-white dark:bg-[#B9E2DD] dark:text-[#083B40] text-[8px] font-black uppercase tracking-wider shadow-xs flex items-center gap-1 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white dark:bg-[#083B40] animate-ping" />
+                  <span>{language === 'bn' ? 'চলমান' : 'Active'}</span>
+                </span>
+              )}
+              <span className="text-sm sm:text-base select-none leading-none pt-0.5">
+                {item.icon}
+              </span>
+              <span
+                className={`text-[10px] xs:text-[10.5px] sm:text-xs font-bold truncate max-w-full leading-tight mt-0.5 ${
+                  isActive
+                    ? 'text-[#0F5F62] dark:text-[#B9E2DD] font-black'
+                    : 'text-[#123234] dark:text-slate-200'
+                }`}
+              >
+                {item.label}
+              </span>
+              <span
+                className={`text-[9.5px] xs:text-[10.5px] sm:text-[11.5px] font-bold font-mono tabular-nums leading-none pb-0.5 ${
+                  isActive
+                    ? 'text-[#0F5F62] dark:text-[#B9E2DD] font-black'
+                    : 'text-[#123234]/80 dark:text-slate-300'
+                }`}
+              >
+                {formatPrayerTime12h(item.time, language)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* FIRST-TIME ONLY GPS LOCATION SETUP BAR (Hidden permanently once user sets location or dismisses) */}
+      {(locationPermState === 'prompt' || locationPermState === 'denied') &&
+        !gpsBannerDismissed &&
+        !location?.isMapsVerified &&
+        onDetectAutoLocation && (
+          <div className="rounded-2xl bg-[#F3FAF9] dark:bg-[#083B40]/60 border border-[#0F5F62]/30 dark:border-[#B9E2DD]/30 p-3 flex items-center justify-between gap-2.5 shadow-2xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#0F5F62] text-white flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-xs font-bold text-[#083B40] dark:text-white truncate">
+                  {language === 'bn'
+                    ? 'আপনার লোকেশন সেট করুন'
+                    : 'Set Your Prayer Location'}
+                </h4>
+                <p className="text-[10.5px] text-[#5E7475] dark:text-[#B9E2DD]/85 leading-snug line-clamp-2">
+                  {language === 'bn'
+                    ? 'সঠিক নামাজের সময় ও কিবলার জন্য ডিভাইস লোকেশন দিন। পরবর্তীতে যেকোনো সময় ওপরের লোকেশন থেকে পরিবর্তন করা যাবে।'
+                    : 'Allow GPS once for accurate prayer times & Qibla. You can update it anytime from the top Location menu.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(15);
+                  onOpenLocationModal();
+                }}
+                className="px-2 py-2 rounded-xl bg-white dark:bg-[#0B2527] text-[#0F5F62] dark:text-[#B9E2DD] border border-[#D7E9E7] dark:border-[#194E52] text-[11px] font-bold cursor-pointer active:scale-95 transition-all whitespace-nowrap"
+              >
+                {language === 'bn' ? 'ম্যাপ' : 'Map'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(15);
+                  onDetectAutoLocation();
+                }}
+                disabled={isDetectingLocation}
+                className="px-2.5 sm:px-3 py-2 rounded-xl bg-[#0F5F62] hover:bg-[#083B40] text-white text-[11px] font-bold cursor-pointer active:scale-95 transition-all whitespace-nowrap"
+              >
+                {isDetectingLocation
+                  ? language === 'bn' ? 'শনাক্ত হচ্ছে...' : 'Locating...'
+                  : language === 'bn' ? 'লোকেশন দিন' : 'Enable GPS'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.setItem('noor_quran_location_setup_done_v1', 'true');
+                  } catch {
+                    // ignore
+                  }
+                  setGpsBannerDismissed(true);
+                }}
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white flex items-center justify-center cursor-pointer"
+                aria-label="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* INLINE MOBILE NOTIFICATION PERMISSION BAR (Shows when permission is default or denied with guidance) */}
+      {isNotificationSupported() &&
+        (notifPerm === 'default' || (notifPerm === 'denied' && notifFeedback)) &&
+        !notifBannerDismissed && (
+          <div className="rounded-2xl bg-[#F3FAF9] dark:bg-[#083B40]/60 border border-[#0F5F62]/30 dark:border-[#B9E2DD]/30 p-3 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#0F5F62] text-white flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-bold text-[#083B40] dark:text-white truncate">
+                    {language === 'bn' ? 'ফোনে নামাজ ও আস্তাগফিরুল্লাহ নোটিফিকেশন' : 'Prayer & Daily Istighfar Alerts'}
+                  </h4>
+                  <p className="text-[10.5px] text-[#5E7475] dark:text-[#B9E2DD]/85 leading-snug line-clamp-2">
+                    {language === 'bn'
+                      ? 'প্রতি ওয়াক্তের ১৫ মিনিট আগে অ্যালার্ট এবং দৈনিক আস্তাগফিরুল্লাহ, আয়াত ও হাদিস পেতে অনুমতি দিন'
+                      : 'Get 15m pre-prayer alerts and daily Astaghfirullah, Ayah & Hadith popups'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {notifPerm === 'default' && (
+                  <button
+                    type="button"
+                    onClick={handleQuickEnableNotifications}
+                    disabled={isEnablingNotif}
+                    className="px-3 py-2 rounded-xl bg-[#0F5F62] hover:bg-[#083B40] text-white text-[11px] font-bold cursor-pointer active:scale-95 transition-all"
+                  >
+                    {isEnablingNotif
+                      ? language === 'bn' ? 'চালু হচ্ছে...' : 'Enabling...'
+                      : language === 'bn' ? 'অনুমতি দিন' : 'Enable'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifBannerDismissed(true);
+                    setNotifFeedback(null);
+                  }}
+                  className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white flex items-center justify-center cursor-pointer"
+                  aria-label="Dismiss"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            {notifFeedback && (
+              <div className="text-[10.5px] text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 rounded-xl px-2.5 py-2 leading-snug space-y-1.5">
+                <p>{notifFeedback}</p>
+                {isInEmbeddedFrame() && (
+                  <a
+                    href={typeof window !== 'undefined' ? window.location.href : '/'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-[#0F5F62] text-white font-bold text-[10.5px]"
+                  >
+                    {language === 'bn' ? 'সরাসরি ব্রাউজারে খুলুন' : 'Open Directly in Browser'}
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+      {/* SMART CONTEXTUAL AMAL BANNER (Morning 4 AM–10 AM & Evening 5 PM–7 PM with 3 Quls, Jumuah, Night Al-Mulk) */}
+      {(() => {
+        const hour = now.getHours();
+        const isMorningWindow = hour >= 4 && hour < 10; // 4:00 AM to 9:59 AM
+        const isEveningWindow = hour >= 17 && hour < 19; // 5:00 PM to 6:59 PM
+        const isThuFri = isThursdayPostMaghrib || isFriday;
+        const isNightMulk = waqtStatus.currentWaqt === 'isha' && (hour >= 21 || hour < 4);
+
+        if (!isMorningWindow && !isEveningWindow && !isThuFri && !isNightMulk) {
+          return null;
+        }
+
+        let badgeBn = '';
+        let badgeEn = '';
+        let titleBn = '';
+        let titleEn = '';
+        let descBn = '';
+        let descEn = '';
+        let ctaBn = '';
+        let ctaEn = '';
+        let targetTab = 'dua';
+        let targetExtra: unknown = undefined;
+        let showThreeQulsGuide = false;
+
+        if (isMorningWindow) {
+          badgeBn = 'সকালের বরকতময় আমল';
+          badgeEn = 'Blessed Morning';
+          titleBn = 'সকালের মাসনূন আজকার ও দোয়া';
+          titleEn = 'Morning Azkar & Duas';
+          descBn = 'প্রতিদিন সকালে পঠিতব্য সুরক্ষা, তাওয়াক্কুল, হেফাজত ও কল্যাণকর মাসনূন দোয়া সমূহ';
+          descEn = 'Daily morning supplications for protection, reliance on Allah, and complete wellbeing';
+          ctaBn = 'সকালের সব দোয়া';
+          ctaEn = 'Morning Duas';
+          targetTab = 'dua';
+          targetExtra = { category: 'morning_evening' };
+          showThreeQulsGuide = true;
+        } else if (isEveningWindow) {
+          badgeBn = 'সন্ধ্যার বরকতময় আমল';
+          badgeEn = 'Blessed Evening';
+          titleBn = 'সন্ধ্যার মাসনূন আজকার ও দোয়া';
+          titleEn = 'Evening Azkar & Duas';
+          descBn = 'প্রতিদিন সন্ধ্যায় পঠিতব্য সুরক্ষা, তাওয়াক্কুল, হেফাজত ও কল্যাণকর মাসনূন দোয়া সমূহ';
+          descEn = 'Daily evening supplications for protection, reliance on Allah, and complete wellbeing';
+          ctaBn = 'সন্ধ্যার সব দোয়া';
+          ctaEn = 'Evening Duas';
+          targetTab = 'dua';
+          targetExtra = { category: 'morning_evening' };
+          showThreeQulsGuide = true;
+        } else if (isThuFri) {
+          badgeBn = isThursdayPostMaghrib ? 'বৃহস্পতিবার রাত (জুমুআ শুরু)' : 'পবিত্র জুমুআ মুবারক';
+          badgeEn = isThursdayPostMaghrib ? 'Jumuah Night' : 'Blessed Friday';
+          titleBn = 'সূরা আল-কাহফ ও দরূদ শরীফ';
+          titleEn = 'Surah Al-Kahf & Abundant Salawat';
+          descBn = 'জুমুআয় সূরা কাহফ পাঠে আগামী জুমুআ পর্যন্ত নূর ও বিশেষ রহমত নসিব হয়';
+          descEn = 'Recite Surah Al-Kahf for spiritual light from one Friday to the next';
+          ctaBn = 'সূরা কাহফ পড়ুন';
+          ctaEn = 'Read Al-Kahf';
+          targetTab = 'quran';
+          targetExtra = { surah: 18, ayah: 1, page: 293 };
+        } else {
+          badgeBn = 'রাতের বিশেষ আমল';
+          badgeEn = 'Night Sunnah';
+          titleBn = 'ঘুমানোর আগে সূরা আল-মুলক (৬৭)';
+          titleEn = 'Surah Al-Mulk Before Sleep';
+          descBn = 'প্রতি রাতে সূরা মুলক তিলাওয়াত কবরের আজাব থেকে নাজাতের মাধ্যম';
+          descEn = 'Reciting Surah Al-Mulk every night protects from the trial of the grave';
+          ctaBn = 'সূরা মুলক পড়ুন';
+          ctaEn = 'Read Al-Mulk';
+          targetTab = 'quran';
+          targetExtra = { surah: 67, ayah: 1, page: 562 };
+        }
+
+        const morningEveningCoreDuas = [
+          {
+            id: 'me_evil_protection',
+            titleBn: '১. সৃষ্ট সকল কিছুর অনিষ্ট থেকে আশ্রয়ের দোয়া (সকাল ও সন্ধ্যায় ৩ বার)',
+            ar: 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ',
+            pronBn: 'উচ্চারণ: আঊযু বিকালিমাতিল্লাহিত তাম্মাতি মিন শাররি মা খালাক্ব।',
+            bn: 'অর্থ: আমি আল্লাহর পরিপূর্ণ কালিমাসমূহের আশ্রয় প্রার্থনা করছি— তাঁর সৃষ্ট সকল কিছুর অনিষ্ট থেকে।',
+            sourceBn: 'জামে আত-তিরমিজি: ৩৬০৪',
+            benefitBn: 'সকাল ও সন্ধ্যায় ৩ বার এ দোয়া পাঠ করলে কোনো বিষাক্ত প্রাণী, জাদু, বদনজর বা আল্লাহর সৃষ্ট কোনো কিছুর অনিষ্ট ও ক্ষতি স্পর্শ করতে পারে না।',
+          },
+          {
+            id: 'me_earth_heaven',
+            titleBn: '২. আসমান ও জমিনের সর্বপ্রকার ক্ষতি থেকে নিরাপত্তার দোয়া (সকাল ও সন্ধ্যায় ৩ বার)',
+            ar: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
+            pronBn: 'উচ্চারণ: বিসমিল্লাহিল্লাযী লা ইয়াদুররু মাআসমিহী শাইউন ফিল আরদ্বি ওয়ালা ফিস সামা-ই ওয়াহুয়াস সামীউল আলীম।',
+            bn: 'অর্থ: সেই আল্লাহর নামে আশ্রয় নিচ্ছি, যাঁর নামের বরকতে আসমান ও জমিনের কোনো কিছুই কোনো ক্ষতি করতে পারে না; আর তিনি সর্বশ্রোতা, সর্বজ্ঞ।',
+            sourceBn: 'জামে আত-তিরমিজি: ৩৩৮৮',
+            benefitBn: 'সকালে ৩ বার ও সন্ধ্যায় ৩ বার পাঠ করলে দিন বা রাতের মধ্যে হঠাৎ কোনো বিপদ, দুর্ঘটনা বা কোনো ক্ষতিকর কিছু আঘাত করতে পারবে না।',
+          },
+          {
+            id: 'me_hasbiyallah',
+            titleBn: '৩. মহান আরশের অধিপতি আল্লাহর ওপর তাওয়াক্কুলের দোয়া (সকাল ও সন্ধ্যায় ৭ বার)',
+            ar: 'حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ، عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ',
+            pronBn: 'উচ্চারণ: হাসবিয়াল্লাহু লা ইলাহা ইল্লা হুয়া, আলাইহি তাওয়াক্কালতু ওয়াহুয়া রাব্বুল আরশিল আযীম।',
+            bn: 'অর্থ: আমার জন্য আল্লাহই যথেষ্ট; তিনি ছাড়া কোনো সত্য উপাস্য নেই। আমি তাঁরই ওপর ভরসা করি এবং তিনি মহান আরশের অধিপতি।',
+            sourceBn: 'সূরা আত-তাওবাহ (৯:১২৯), সুনান আবি দাউদ: ৫০৮১',
+            benefitBn: 'সকাল ও সন্ধ্যায় ৭ বার এ দোয়া পাঠ করলে দুনিয়া ও আখেরাতের যেসব বিষয় মানুষকে চিন্তিত ও অস্থির করে, আল্লাহ নিজেই তার সব দুশ্চিন্তার জন্য যথেষ্ট হয়ে যাবেন।',
+          },
+          {
+            id: 'me_tahlil',
+            titleBn: '৪. তাহলীল ও আল্লাহর প্রশংসা (সকালে ১০০ বার, অথবা ফজর ও আসরের পর অন্তত ১০ বার)',
+            ar: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+            pronBn: 'উচ্চারণ: লা ইলাহা ইল্লাল্লাহু ওয়াহদাহু লা শারীকা লাহু, লাহুল মুলকু ওয়ালাহুল হামদু ওয়াহুয়া আলা কুল্লি শাইয়িন ক্বাদীর।',
+            bn: 'অর্থ: এক আল্লাহ ছাড়া কোনো সত্য উপাস্য নেই, তাঁর কোনো শরিক নেই। সমস্ত রাজত্ব তাঁরই এবং সমস্ত প্রশংসা তাঁরই; তিনি সব কিছুর ওপর সর্বশক্তিমান।',
+            sourceBn: 'সহিহ মুসলিম: ২৬৯১, সুনান আবি দাউদ: ৫০৭৭',
+            benefitBn: 'সকালে ১০০ বার পড়লে ১০টি দাস মুক্ত করার সমান সওয়াব হয়, ১০০টি নেকি লেখা হয়, ১০০টি গুনাহ মাফ হয় এবং সন্ধ্যা পর্যন্ত শয়তান থেকে নিরাপদ থাকা যায়। ফজর ও আসরের পর অন্তত ১০ বার পড়লেও ৪টি দাস মুক্ত করার সওয়াব, ১০টি নেকি, ১০টি গুনাহ মাফ ও সুরক্ষা লাভ হয়।',
+          },
+        ];
+
+        const separateThreeQuls = [
+          {
+            id: 'qul_ikhlas',
+            titleBn: '১. সূরা আল-ইখলাস (সকাল ও সন্ধ্যায় ৩ বার)',
+            ar: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ',
+            pronBn: 'উচ্চারণ: বিসমিল্লাহির রাহমানির রাহীম। কুল হুওয়াল্লাহু আহাদ। আল্লাহুস সামাদ। লাম ইয়ালিদ ওয়ালাম ইউলাদ। ওয়ালাম ইয়াকুল্লাহু কুফুওয়ান আহাদ।',
+            bn: 'অর্থ: বলুন, তিনিই আল্লাহ, এক-অদ্বিতীয়। আল্লাহ অমুখাপেক্ষী। তিনি কাউকে জন্ম দেননি এবং কারও থেকে জন্ম নেননি। আর তাঁর সমতুল্য কেউই নেই।',
+            sourceBn: 'সুনান আবি দাউদ: ৫০৮২',
+            benefitBn: 'সূরা আল-ইখলাস পবিত্র কুরআনের এক-তৃতীয়াংশের সমান সওয়াবের সমতুল্য; সকাল-সন্ধ্যা ৩ বার করে পড়লে তাওহীদের দৃঢ়তা ও আল্লাহর বিশেষ হেফাজত লাভ হয়।',
+          },
+          {
+            id: 'qul_falaq',
+            titleBn: '২. সূরা আল-ফালাক্ব (সকাল ও সন্ধ্যায় ৩ বার)',
+            ar: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ',
+            pronBn: 'উচ্চারণ: বিসমিল্লাহির রাহমানির রাহীম। কুল আউযু বিরাব্বিল ফালাক্ব। মিন শাররি মা খালাক্ব। ওয়ামিন শাররি গাসিক্বিন ইযা ওয়াক্বাব। ওয়ামিন শাররিন নাফফাসাতি ফিল উক্বাদ। ওয়ামিন শাররি হাসিদিন ইযা হাসাদ।',
+            bn: 'অর্থ: বলুন, আমি আশ্রয় চাই ঊষার প্রতিপালকের নিকট— তাঁর সৃষ্ট সকল কিছুর অনিষ্ট থেকে, রাতের অন্ধকারের অনিষ্ট থেকে যখন তা গভীর হয়, গিরায় ফুঁ দানকারী জাদুকরদের অনিষ্ট থেকে এবং হিংসুকের অনিষ্ট থেকে যখন সে হিংসা করে।',
+            sourceBn: 'সুনান আবি দাউদ: ৫০৮২',
+            benefitBn: 'সকাল ও সন্ধ্যায় ৩ বার সূরা আল-ফালাক্ব পাঠ করলে জাদু-টোনা, হিংসা, বদনজর ও রাতের সকল গোপন অনিষ্ট থেকে পূর্ণ নিরাপত্তা মেলে।',
+          },
+          {
+            id: 'qul_nas',
+            titleBn: '৩. সূরা আন-নাস (সকাল ও সন্ধ্যায় ৩ বার)',
+            ar: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ',
+            pronBn: 'উচ্চারণ: বিসমিল্লাহির রাহমানির রাহীম। কুল আউযু বিরাব্বিন নাস। মালিকিন নাস। ইলাহিন নাস। মিন শাররিল ওয়াসওয়াসিল খান্নাস। আল্লাযী ইউওয়াসউইসু ফী সুদূরিন নাস। মিনাল জিন্নাতি ওয়ান্নাস।',
+            bn: 'অর্থ: বলুন, আমি আশ্রয় চাই মানুষের প্রতিপালকের, মানুষের অধিপতির, মানুষের প্রকৃত উপাস্যের নিকট— আত্মগোপনকারী কুমন্ত্রণাদাতার অনিষ্ট থেকে, যে মানুষের অন্তরে কুমন্ত্রণা দেয়— জ্বিনদের মধ্য থেকে এবং মানুষের মধ্য থেকে।',
+            sourceBn: 'সুনান আবি দাউদ: ৫০৮২',
+            benefitBn: 'শয়তানের কুমন্ত্রণা, অশান্তি, ভয়ভীতি এবং জ্বিন ও মানুষের কু-প্রভাব থেকে হৃদয়কে নিরাপদ রাখতে সকাল-সন্ধ্যা ৩ বার করে পাঠ অতুলনীয়।',
+          },
+        ];
+
+        return (
+          <div
+            className={`rounded-2xl text-white p-3.5 shadow-xs border space-y-2.5 ${
+              isEveningWindow
+                ? 'bg-gradient-to-r from-[#21409A] via-[#1B3582] to-[#10235A] border-[#E9B7C3]/30'
+                : 'bg-gradient-to-r from-[#0F5F62] via-[#0C4C4F] to-[#083B40] border-[#B9E2DD]/30'
+            }`}
+          >
+            <div className="flex items-start sm:items-center justify-between gap-2.5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-[#B9E2DD] text-[10px] font-bold">
+                  {isEveningWindow ? <Moon className="w-3 h-3" /> : isMorningWindow ? <Sunrise className="w-3 h-3" /> : <Sparkles className="w-3 h-3" />}
+                  <span>{language === 'bn' ? badgeBn : badgeEn}</span>
+                </span>
+                <h4 className="text-xs sm:text-sm font-bold text-white">
+                  {language === 'bn' ? titleBn : titleEn}
+                </h4>
+                <p className="text-[11px] text-white/85 leading-snug">
+                  {language === 'bn' ? descBn : descEn}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5 shrink-0">
+                {showThreeQulsGuide && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(12);
+                      setShowMorningEveningQuls((p) => !p);
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[10.5px] font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 border border-white/20"
+                  >
+                    <span>
+                      {showMorningEveningQuls
+                        ? language === 'bn' ? 'বন্ধ করুন' : 'Hide'
+                        : language === 'bn' ? 'দোয়া পড়ুন' : 'Read Duas'}
+                    </span>
+                    <ChevronDown className={`w-3 h-3 transition-transform ${showMorningEveningQuls ? 'rotate-180' : ''}`} />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(15);
+                    onNavigate(targetTab, targetExtra);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white text-[#083B40] hover:bg-[#E6F3F2] text-[10.5px] font-black shadow-xs transition-transform active:scale-95 cursor-pointer flex items-center justify-center gap-1"
+                >
+                  <span>{language === 'bn' ? ctaBn : ctaEn}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Inline Morning & Evening Masnoon Adhkar + Separate 3 Quls with Bengali Benefit Dropdowns */}
+            {showThreeQulsGuide && showMorningEveningQuls && (
+              <div className="pt-2.5 border-t border-white/15 space-y-2.5 text-xs">
+                <div className="text-[11px] font-bold text-[#B9E2DD]">
+                  {language === 'bn'
+                    ? (isMorningWindow ? 'সকালের বিশেষ মাসনূন আজকার ও দোয়া' : 'সন্ধ্যার বিশেষ মাসনূন আজকার ও দোয়া')
+                    : 'Daily Morning & Evening Protective Duas'}
+                </div>
+
+                {morningEveningCoreDuas.map((d) => {
+                  const isOpen = !!expandedHomeBenefits[d.id];
+                  return (
+                    <div key={d.id} className="p-2.5 rounded-xl bg-black/25 border border-white/15 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#B9E2DD] text-[11px]">{d.titleBn}</span>
+                        <button
+                          type="button"
+                          onClick={() => speakArabic(d.ar)}
+                          className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+                          title="শুনুন"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="font-uthmani text-base leading-loose text-right text-white" dir="rtl">
+                        {normalizeQuranArabic(d.ar)}
+                      </p>
+                      <p className="text-[10.5px] text-[#B9E2DD]/95 italic leading-snug">{d.pronBn}</p>
+                      <p className="text-[10.5px] text-white/90 leading-snug">{d.bn}</p>
+
+                      <div className="pt-1 border-t border-white/10">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-white/70">{d.sourceBn}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleHomeBenefit(d.id)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 text-[#B9E2DD] text-[10px] font-bold cursor-pointer transition-colors"
+                          >
+                            <span>পড়লে কী হয়?</span>
+                            <ChevronDown className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                          </button>
+                        </div>
+                        {isOpen && (
+                          <div className="mt-1.5 p-2 rounded-lg bg-black/30 text-[10.5px] text-white/95 leading-relaxed">
+                            <strong className="text-[#B9E2DD]">ফজিলত ও উপকারিতা: </strong>
+                            {d.benefitBn}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="text-[11px] font-bold text-[#B9E2DD] pt-1">
+                  {language === 'bn'
+                    ? 'তিন কুল (আলাদাভাবে প্রতিটি সূরা ৩ বার করে পাঠ করুন — সুনান আবি দাউদ: ৫০৮২)'
+                    : 'The Three Quls (Recite each Surah separately 3 times)'}
+                </div>
+
+                {separateThreeQuls.map((qul) => {
+                  const isOpen = !!expandedHomeBenefits[qul.id];
+                  return (
+                    <div key={qul.id} className="p-2.5 rounded-xl bg-black/25 border border-white/15 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#B9E2DD] text-[11px]">{qul.titleBn}</span>
+                        <button
+                          type="button"
+                          onClick={() => speakArabic(qul.ar)}
+                          className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+                          title="শুনুন"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="font-uthmani text-base leading-loose text-right text-white" dir="rtl">
+                        {normalizeQuranArabic(qul.ar)}
+                      </p>
+                      <p className="text-[10.5px] text-[#B9E2DD]/95 italic leading-snug">{qul.pronBn}</p>
+                      <p className="text-[10.5px] text-white/90 leading-snug">{qul.bn}</p>
+
+                      <div className="pt-1 border-t border-white/10">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-white/70">{qul.sourceBn}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleHomeBenefit(qul.id)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 text-[#B9E2DD] text-[10px] font-bold cursor-pointer transition-colors"
+                          >
+                            <span>পড়লে কী হয়?</span>
+                            <ChevronDown className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                          </button>
+                        </div>
+                        {isOpen && (
+                          <div className="mt-1.5 p-2 rounded-lg bg-black/30 text-[10.5px] text-white/95 leading-relaxed">
+                            <strong className="text-[#B9E2DD]">ফজিলত ও উপকারিতা: </strong>
+                            {qul.benefitBn}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* 3. CONTINUE QURAN READING (FOCUSED CALM DEFAULT) */}
-      {isWidgetEnabled('continueQuran') && (
-        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-white dark:bg-[#083B40]/40 border border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 p-4 sm:p-4.5 shadow-xs hover:border-[#0F5F62]/50 transition-all">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-white dark:bg-[#083B40]/40 border border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 p-4 sm:p-4.5 shadow-xs hover:border-[#0F5F62]/50 transition-all">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-[#F3FAF9] dark:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] flex items-center justify-center shrink-0 border border-[#B9E2DD]/50 shadow-2xs">
@@ -921,19 +1340,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </div>
           )}
         </div>
-      )}
 
       {/* 4. PLAY DAILY RUQYAH (FOCUSED CALM DEFAULT) */}
-      {isWidgetEnabled('dailyRuqyah') && (
-        <DailyRuqyahCard
-          language={language}
-          onNavigate={onNavigate}
-        />
-      )}
+      <DailyRuqyahCard
+        language={language}
+        onNavigate={onNavigate}
+      />
 
       {/* 5. QUICK ACCESS GRID (FOCUSED CALM DEFAULT) */}
-      {isWidgetEnabled('quickAccess') && (
-        <div className="bg-white dark:bg-[#083B40]/40 rounded-2xl p-3 sm:p-4 border border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 shadow-xs space-y-2.5">
+      <div className="bg-white dark:bg-[#083B40]/40 rounded-2xl p-3 sm:p-4 border border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#083B40] dark:text-[#B9E2DD]">
               {t.quickLinks || 'দ্রুত প্রবেশ'}
@@ -1086,8 +1501,52 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </button>
             )}
           </div>
+
+          {/* Islamic Utility Tools Strip: Zakat Calculator & Hijri Calendar */}
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#B9E2DD]/40 dark:border-[#0F5F62]/40">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                onNavigate('zakat');
+              }}
+              className="p-2.5 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] hover:bg-[#E6F3F2] dark:hover:bg-[#0C454B] border border-[#B9E2DD]/60 dark:border-[#13545A] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+            >
+              <div className="w-8 h-8 rounded-lg bg-[#0F5F62] text-white flex items-center justify-center shrink-0">
+                <Calculator className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-[#123234] dark:text-white block truncate">
+                  {language === 'bn' ? 'যাকাত ও ফিতরা' : 'Zakat & Fitrah'}
+                </span>
+                <span className="text-[10px] text-[#5E7475] dark:text-[#B9E2DD]/80 block truncate">
+                  {language === 'bn' ? 'নিসাব ও হিসাব' : '2.5% Calculator'}
+                </span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                onNavigate('hijri-calendar');
+              }}
+              className="p-2.5 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] hover:bg-[#E6F3F2] dark:hover:bg-[#0C454B] border border-[#B9E2DD]/60 dark:border-[#13545A] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+            >
+              <div className="w-8 h-8 rounded-lg bg-[#0F5F62] text-white flex items-center justify-center shrink-0">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-[#123234] dark:text-white block truncate">
+                  {language === 'bn' ? 'হিজরি ক্যালেন্ডার' : 'Hijri Calendar'}
+                </span>
+                <span className="text-[10px] text-[#5E7475] dark:text-[#B9E2DD]/80 block truncate">
+                  {language === 'bn' ? 'আইয়ামে বীজ ও ঈদ' : 'Events & Months'}
+                </span>
+              </div>
+            </button>
+          </div>
         </div>
-      )}
 
       {/* AYYAM-E-BIZ (13, 14, 15 HIJRI) MINIMAL CARD */}
       {ayyamBiz.isActive && !ayyamBizDismissed && (
@@ -1171,7 +1630,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </div>
               <div className="p-2 rounded-xl bg-black/30 border border-white/10 space-y-1 text-[11px]">
                 <p className="font-uthmani text-sm text-right text-white font-bold" dir="rtl">
-                  {ayyamBiz.niyyahAr}
+                  {normalizeQuranArabic(ayyamBiz.niyyahAr)}
                 </p>
                 <p className="text-[#B9E2DD] font-bengali text-[10px] leading-tight">
                   {ayyamBiz.niyyahBn}
@@ -1220,78 +1679,19 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </div>
       )}
 
-      {/* ================================================== */}
-      {/* BELOW THE FOLD: COLLAPSIBLE / CUSTOMIZABLE AMALS & STATS */}
-      {/* ================================================== */}
-      <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
-        {/* Toggle & Customize bar */}
-        <div className="flex items-center justify-between px-1">
-          <button
-            onClick={() => {
-              triggerHaptic(10);
-              setShowExtraWidgets(!showExtraWidgets);
-            }}
-            className="flex items-center gap-2 text-xs font-bold text-[#0F5F62] dark:text-[#B9E2DD] hover:underline cursor-pointer py-1"
-          >
-            <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showExtraWidgets ? 'rotate-180' : ''}`} />
-            <span>
-              {showExtraWidgets
-                ? (language === 'bn' ? 'অতিরিক্ত আমল ও পরিসংখ্যান সংক্ষেপ করুন' : 'Hide Extra Insights')
-                : (language === 'bn' ? 'আরও আমল, সালাত পরিসংখ্যান ও হাদিস দেখুন' : 'View Salah Stats, Hadith & Deeds')}
-            </span>
-          </button>
-
-          <button
-            onClick={() => {
-              triggerHaptic(15);
-              setShowCustomizeModal(true);
-            }}
-            className="px-2.5 py-1 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] border border-[#B9E2DD]/60 hover:bg-[#B9E2DD]/30 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <span>⚙️</span>
-            <span>{language === 'bn' ? 'হোম কাস্টমাইজ' : 'Customize Home'}</span>
-          </button>
-        </div>
-
-        {/* Collapsible content (or widgets explicitly enabled by user) */}
-        {(showExtraWidgets || isWidgetEnabled('salahStreak') || isWidgetEnabled('dailyAyah') || isWidgetEnabled('dailyHadith')) && (
-          <div className="space-y-3 pt-1">
-            {/* SALAH COMPLETION STREAK */}
-            {(showExtraWidgets || isWidgetEnabled('salahStreak')) && (
-              <DailyPrayerStreakCard
-                language={language}
-                onNavigate={onNavigate}
-                toBn={toBn}
-                activeWaqt={waqtStatus.currentWaqt}
-              />
-            )}
-
-            {/* 7 DAYS PRAYER COMPLETION STATS */}
-            {(showExtraWidgets || isWidgetEnabled('salahStreak')) && (
-              <PrayerWeeklyChartCard
-                language={language}
-                onNavigate={onNavigate}
-                toBn={toBn}
-              />
-            )}
-
-            {/* DAILY AYAH WIDGET */}
-            {(showExtraWidgets || isWidgetEnabled('dailyAyah')) && (
-              <DailyAyahWidget
-                language={language}
-                onNavigate={onNavigate}
-                toBn={toBn}
-              />
-            )}
+      {/* DAILY AYAH WIDGET */}
+      <DailyAyahWidget
+              language={language}
+              onNavigate={onNavigate}
+              toBn={toBn}
+            />
 
             {/* DAILY SAHIH HADITH WIDGET */}
-            {(showExtraWidgets || isWidgetEnabled('dailyHadith')) && (
-              <DailyHadithWidget
-                language={language}
-                onNavigate={onNavigate}
-                toBn={toBn}
-              />
-            )}
+            <DailyHadithWidget
+              language={language}
+              onNavigate={onNavigate}
+              toBn={toBn}
+            />
 
             {/* JUMU'AH SPECIAL AMALS (IF THURSDAY EVENING / FRIDAY) */}
             {showJumuahWidget && (
@@ -1364,73 +1764,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </div>
             )}
 
-            {/* NAFL PRAYER BANNER */}
-            {runningNafl ? (
-              <NaflHeroCard
-                runningNafl={runningNafl}
-                language={language}
-                onNavigate={onNavigate}
-              />
-            ) : (
-              <div
-                onClick={() => {
-                  triggerHaptic(15);
-                  onNavigate('prayer');
-                }}
-                className="rounded-2xl bg-white dark:bg-[#083B40]/40 p-3 border border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 shadow-xs cursor-pointer hover:border-[#0F5F62]/50 transition-all flex items-center justify-between"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] flex items-center justify-center shrink-0">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-[#123234] dark:text-white">
-                      {language === 'bn' ? 'নফল নামাজের সময়সূচি ও ফজিলত' : 'Nafl Prayer Schedule & Virtues'}
-                    </h4>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-300">
-                      {language === 'bn' ? 'ইশরাক, চাশত, তাহাজ্জুদ ও অন্যান্য নফল সালাত' : 'Ishraq, Chasht, Tahajjud & more'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD]" />
-              </div>
-            )}
-
-            {/* MISSED SALAH BANNER */}
-            <div
-              onClick={() => {
-                triggerHaptic(15);
-                onNavigate('prayer');
-              }}
-              className="bg-white dark:bg-[#083B40]/40 rounded-2xl p-3 border border-[#B9E2DD]/60 dark:border-[#0F5F62]/60 flex items-center justify-between cursor-pointer hover:border-[#0F5F62]/50 transition-all shadow-xs"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#0F5F62] text-white flex items-center justify-center font-bold text-xs">
-                  ✓
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-[#123234] dark:text-white">
-                    {language === 'bn' ? 'দৈনিক ৫ ওয়াক্ত সালাত চেকলিস্ট ও কাযা হিসাব' : 'Daily 5 Prayers Tracker & Qaza Counter'}
-                  </h4>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-300">
-                    {language === 'bn' ? 'আজকের ওয়াক্ত ট্র্যাকিং ও কাযা সালাতের হিসাব' : 'Track daily prayers & missed qaza records'}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD]" />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* CUSTOMIZE HOME MODAL */}
-      <CustomizeHomeModal
-        isOpen={showCustomizeModal}
-        onClose={() => setShowCustomizeModal(false)}
-        language={language}
-        preferences={preferences}
-        onUpdatePreferences={onUpdatePreferences}
-      />
+      {/* ACTIVE NAFL PRAYER BANNER (Only when running) */}
+      {runningNafl && (
+        <NaflHeroCard
+          runningNafl={runningNafl}
+          language={language}
+          onNavigate={onNavigate}
+        />
+      )}
     </div>
   );
 };

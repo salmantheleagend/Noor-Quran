@@ -12,8 +12,11 @@ import {
   ChevronRight,
   Heart,
   Clock,
+  Calculator,
+  Calendar,
 } from 'lucide-react';
 import { triggerHaptic } from '../utils/audioPlayer';
+import { AppLogo } from './AppLogo';
 import { DesignerProfileModal } from './DesignerProfileModal';
 import founderDp from '../assets/images/founder_dp.jpg';
 const FOUNDER_REMOTE_DP = 'https://i.postimg.cc/mgFqFQpn/Whats-App-Image-2026-10-13-at-11-00-23-PM.jpg';
@@ -90,6 +93,20 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
       bg: 'bg-[#F3FAF9] dark:bg-[#083B40]',
     },
     {
+      id: 'zakat',
+      title: language === 'bn' ? 'যাকাত ও ফিতরা ক্যালকুলেটর (Zakat)' : 'Zakat & Fitrah Calculator',
+      desc: language === 'bn' ? 'নিসাব, স্বর্ণ-রূপা, নগদ অর্থ ও সাদাকাতুল ফিতরের নির্ভুল হিসাব' : 'Accurate Zakat (2.5%) & Fitrah calculation with Nisab threshold',
+      icon: <Calculator className="w-5 h-5 text-[#0F5F62] dark:text-[#B9E2DD]" />,
+      bg: 'bg-[#F3FAF9] dark:bg-[#083B40]',
+    },
+    {
+      id: 'hijri-calendar',
+      title: language === 'bn' ? 'হিজরি ও ইসলামিক ক্যালেন্ডার (Hijri)' : 'Hijri & Islamic Calendar',
+      desc: language === 'bn' ? 'হিজরি তারিখ, আইয়ামে বীজ, রমজান, শবে কদর ও ঈদের সময়সূচি' : 'Monthly Hijri view highlighting Fridays, Ayyam-e-Biz & sacred dates',
+      icon: <Calendar className="w-5 h-5 text-[#0F5F62] dark:text-[#B9E2DD]" />,
+      bg: 'bg-[#F3FAF9] dark:bg-[#083B40]',
+    },
+    {
       id: 'masala',
       title: t.masala,
       desc: 'দৈনন্দিন ফিকহ ও ৫০+ প্রয়োজনীয় জরুরী প্রশ্নোত্তর',
@@ -157,13 +174,13 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
         <ChevronRight className="w-4 h-4 text-[#5E7475] dark:text-[#B9E2DD]/70" />
       </button>
 
-      {/* Minimal Executive About Noor Quran Card */}
+      {/* Minimal Executive About Deen Day Card */}
       <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0C152B] border border-slate-200 dark:border-[#1E2D55] shadow-2xs space-y-3 text-slate-800 dark:text-slate-100">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          <div className="flex items-center gap-2">
+            <AppLogo size={20} />
             <span className="text-xs font-bold text-teal-900 dark:text-teal-300">
-              {language === 'bn' ? 'নূর কুরআন' : 'Noor Quran'}
+              Deen Day
             </span>
           </div>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#131D38] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#1E2D55]">

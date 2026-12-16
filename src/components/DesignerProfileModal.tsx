@@ -120,7 +120,7 @@ export const DesignerProfileModal: React.FC<DesignerProfileModalProps> = ({
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md bg-white/10 text-amber-300 text-[9.5px] font-bold tracking-wide border border-white/15 mb-0.5">
                 <Sparkles className="w-2.5 h-2.5" />
-                <span>Noor Quran · v2.5</span>
+                <span>Deen Day · v2.5</span>
               </div>
               <h3 className="text-sm font-bold tracking-tight text-white leading-tight truncate">
                 Engr. Mohammad Muzahidul Islam

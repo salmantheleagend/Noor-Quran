@@ -2,7 +2,7 @@ import { AppLanguage } from '../types';
 
 export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
   bn: {
-    appName: 'Noor Quran',
+    appName: 'Deen Day',
     appSubtitle: '',
     home: 'হোম',
     quran: 'আল-কুরআন',
@@ -155,7 +155,7 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     stopAudio: 'থামান',
   },
   ar: {
-    appName: 'Noor Quran',
+    appName: 'Deen Day',
     appSubtitle: '',
     home: 'الرئيسية',
     quran: 'القرآن الكريم',
@@ -300,7 +300,7 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     stopAudio: 'إيقاف',
   },
   en: {
-    appName: 'Noor Quran',
+    appName: 'Deen Day',
     appSubtitle: '',
     home: 'Home',
     quran: 'Al-Quran',

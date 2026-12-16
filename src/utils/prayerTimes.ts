@@ -50,6 +50,71 @@ function getSunPosition(jd: number) {
   return { declination, eqTime };
 }
 
+// Suggest regional Islamic calculation method by country code or country name
+export function getSuggestedCalculationMethod(countryCode?: string, countryName?: string): string {
+  const cc = (countryCode || '').toUpperCase().trim();
+  const cLower = (countryName || '').toLowerCase();
+
+  if (cc === 'BD' || cc === 'PK' || cc === 'IN' || cc === 'AF' || cLower.includes('bangladesh') || cLower.includes('pakistan') || cLower.includes('india')) {
+    return 'IFB';
+  }
+  if (cc === 'SA' || cc === 'AE' || cc === 'QA' || cc === 'KW' || cc === 'BH' || cc === 'OM' || cc === 'YE' || cLower.includes('saudi')) {
+    return 'MAKKAH';
+  }
+  if (cc === 'US' || cc === 'CA' || cLower.includes('united states') || cLower.includes('canada')) {
+    return 'ISNA';
+  }
+  if (cc === 'EG' || cc === 'SD' || cc === 'LY' || cc === 'DZ' || cLower.includes('egypt')) {
+    return 'EGYPT';
+  }
+  return 'MWL';
+}
+
+// Resolve target location's UTC offset in hours (DST-aware when IANA timezone exists)
+export function getLocationTimezoneOffsetHours(date: Date, location: LocationInfo): number {
+  if (location.timezone) {
+    try {
+      const dtf = new Intl.DateTimeFormat('en-US', {
+        timeZone: location.timezone,
+        timeZoneName: 'shortOffset',
+      });
+      const parts = dtf.formatToParts(date);
+      const tzPart = parts.find((p) => p.type === 'timeZoneName')?.value || '';
+      if (tzPart === 'GMT' || tzPart === 'UTC') return 0;
+      const match = tzPart.match(/(?:GMT|UTC)([+-])(\d{1,2})(?::?(\d{2}))?/i);
+      if (match) {
+        const sign = match[1] === '-' ? -1 : 1;
+        const hrs = parseInt(match[2], 10);
+        const mins = parseInt(match[3] || '0', 10);
+        return sign * (hrs + mins / 60);
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  if (typeof location.utcOffsetMinutes === 'number' && !Number.isNaN(location.utcOffsetMinutes)) {
+    return location.utcOffsetMinutes / 60;
+  }
+
+  if (
+    location.country &&
+    !location.country.toLowerCase().includes('bangladesh') &&
+    typeof location.lng === 'number'
+  ) {
+    return Math.round(location.lng / 15);
+  }
+
+  if (location.country?.toLowerCase().includes('bangladesh')) {
+    return 6;
+  }
+
+  return -date.getTimezoneOffset() / 60;
+}
+
+// Clamp acos input to [-1, 1] so high latitudes never produce NaN
+const safeAcosRatio = (val: number) => Math.acos(Math.max(-0.9999, Math.min(0.9999, val)));
+
 // Compute prayer times for a given day and location
 export function calculatePrayerTimes(
   date: Date,
@@ -68,9 +133,9 @@ export function calculatePrayerTimes(
   const jd = getJulianDate(date);
   const { declination, eqTime } = getSunPosition(jd);
 
-  // Timezone offset in hours
-  const timezoneOffset = -date.getTimezoneOffset() / 60;
-  
+  // Target location's timezone offset in hours (works anywhere in the world!)
+  const timezoneOffset = getLocationTimezoneOffsetHours(date, location);
+
   // Midday / Solar Noon
   const noon = 12 + timezoneOffset - location.lng / 15 - eqTime;
 
@@ -81,7 +146,7 @@ export function calculatePrayerTimes(
   // Sunrise and Sunset (zenith angle ~ 90.8333 degrees)
   const sunAltitude = -0.8333;
   const hourAngleSunrise = rad2deg(
-    Math.acos(
+    safeAcosRatio(
       (Math.sin(deg2rad(sunAltitude)) - Math.sin(deg2rad(location.lat)) * Math.sin(deg2rad(declination))) /
       (Math.cos(deg2rad(location.lat)) * Math.cos(deg2rad(declination)))
     )
@@ -92,7 +157,7 @@ export function calculatePrayerTimes(
 
   // Fajr
   const hourAngleFajr = rad2deg(
-    Math.acos(
+    safeAcosRatio(
       (Math.sin(deg2rad(-fajrAngle)) - Math.sin(deg2rad(location.lat)) * Math.sin(deg2rad(declination))) /
       (Math.cos(deg2rad(location.lat)) * Math.cos(deg2rad(declination)))
     )
@@ -106,7 +171,7 @@ export function calculatePrayerTimes(
   } else {
     const ishaAngle = method.ishaAngle || 18.0;
     const hourAngleIsha = rad2deg(
-      Math.acos(
+      safeAcosRatio(
         (Math.sin(deg2rad(-ishaAngle)) - Math.sin(deg2rad(location.lat)) * Math.sin(deg2rad(declination))) /
         (Math.cos(deg2rad(location.lat)) * Math.cos(deg2rad(declination)))
       )
@@ -121,7 +186,7 @@ export function calculatePrayerTimes(
   const minShadow = Math.tan(deg2rad(Math.abs(location.lat - declination)));
   const asrAlt = rad2deg(Math.atan(1 / (shadowFactor + minShadow)));
   const hourAngleAsr = rad2deg(
-    Math.acos(
+    safeAcosRatio(
       (Math.sin(deg2rad(asrAlt)) - Math.sin(deg2rad(location.lat)) * Math.sin(deg2rad(declination))) /
       (Math.cos(deg2rad(location.lat)) * Math.cos(deg2rad(declination)))
     )

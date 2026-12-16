@@ -7,6 +7,7 @@ import {
   RUQYAH_CATEGORIES,
   RUQYAH_ITEMS,
 } from '../data/ruqyahData';
+import { normalizeQuranArabic } from '../data/quranData';
 import {
   ruqyahManager,
   RuqyahIntentAnalysis,
@@ -51,14 +52,21 @@ import {
 } from 'lucide-react';
 import { triggerHaptic } from '../utils/audioPlayer';
 
+const RUQYAH_VOICE_OPTIONS = [
+  { id: 'ghamadi', folder: 'Ghamadi_40kbps', labelBn: 'সাআদ আল-গামদি' },
+  { id: 'alafasy', folder: 'Alafasy_128kbps', labelBn: 'মিশারি আল-আফাসি' },
+];
+
 interface RuqyahHomeProps {
   language?: AppLanguage;
+  autoPlay?: boolean;
   onBack?: () => void;
   onOpenSettings?: () => void;
 }
 
 export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
   language = 'bn',
+  autoPlay = false,
   onBack,
 }) => {
   // Mode: Simple vs Learn
@@ -74,6 +82,7 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
 
   // Active / Playing Ruqyah item
   const [activeItem, setActiveItem] = useState<RuqyahItem | null>(null);
+  const [selectedVoiceId, setSelectedVoiceId] = useState<string>('ghamadi');
   const [isPlaying, setIsPlaying] = useState(false);
   const [isSlowMode, setIsSlowMode] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
@@ -108,12 +117,31 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
 
   // Audio HTML Element & Speech Synthesis Refs
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const speechTimerRef = useRef<any>(null);
+  const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const speechStartTimeRef = useRef<number>(0);
   const speechDurationRef = useRef<number>(10);
   const isUsingSpeechRef = useRef<boolean>(false);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const speechResumeIntervalRef = useRef<any>(null);
+  const speechResumeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const speechQueueIdRef = useRef<number>(0);
+
+  // Live refs so onEnded / onError / timers never read stale closures
+  const activeItemRef = useRef<RuqyahItem | null>(activeItem);
+  activeItemRef.current = activeItem;
+  const subTrackIndexRef = useRef<number>(subTrackIndex);
+  subTrackIndexRef.current = subTrackIndex;
+  const selectedVoiceIdRef = useRef<string>(selectedVoiceId);
+  selectedVoiceIdRef.current = selectedVoiceId;
+  const isLoopingRef = useRef<boolean>(isLooping);
+  isLoopingRef.current = isLooping;
+  const isSlowModeRef = useRef<boolean>(isSlowMode);
+  isSlowModeRef.current = isSlowMode;
+  const playbackSpeedRef = useRef<number>(playbackSpeed);
+  playbackSpeedRef.current = playbackSpeed;
+  const playRequestIdRef = useRef<number>(0);
+  const retryStateRef = useRef<{ attempt: number; usedAlt: boolean }>({ attempt: 0, usedAlt: false });
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Quick Intent Suggestion Prompts
   const intentQuickChips = [
@@ -192,12 +220,18 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
     return () => clearInterval(interval);
   }, [sleepTimerMinutes]);
 
-  // Clean up any ongoing audio and speech on unmount
+  // Auto-play full Ruqyah audio if navigated with autoPlay=true
   useEffect(() => {
+    if (autoPlay) {
+      const fullTrack = RUQYAH_ITEMS.find((it) => it.id === 'ruq_full_shariyyah');
+      if (fullTrack) {
+        setTimeout(() => handlePlayItem(fullTrack, false, 0), 150);
+      }
+    }
     return () => {
       stopAllAudio();
     };
-  }, []);
+  }, [autoPlay]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -207,6 +241,12 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
   };
 
   const stopAllAudio = () => {
+    playRequestIdRef.current += 1;
+    speechQueueIdRef.current += 1;
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.pause();
     }
@@ -225,7 +265,54 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
     isUsingSpeechRef.current = false;
   };
 
-  // Play complete Arabic recitation via speech synthesis (for Duas, offline or fallback)
+  useEffect(() => {
+    if (audioRef.current) {
+      try {
+        audioRef.current.setAttribute('referrerpolicy', 'no-referrer');
+        audioRef.current.playbackRate = isSlowMode ? 0.8 : playbackSpeed;
+      } catch {
+        // ignore
+      }
+    }
+    if (preloadAudioRef.current) {
+      try {
+        preloadAudioRef.current.setAttribute('referrerpolicy', 'no-referrer');
+      } catch {
+        // ignore
+      }
+    }
+  }, [playbackSpeed, isSlowMode]);
+
+  // Split long Arabic Dua strings into <= 105-char clauses so Web Speech never cuts off
+  const splitArabicForSpeech = (text: string): string[] => {
+    const clean = text
+      .replace(/[\u0980-\u09FF۝০-৯0-9(){}[\].,/\\«»\-–—:;]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return [];
+    const clauses = clean.split(/[،؛]+/).map((c) => c.trim()).filter(Boolean);
+    const chunks: string[] = [];
+    for (const clause of clauses) {
+      if (clause.length <= 105) {
+        chunks.push(clause);
+      } else {
+        const words = clause.split(' ');
+        let cur = '';
+        for (const w of words) {
+          if ((cur + ' ' + w).trim().length <= 105) {
+            cur = (cur + ' ' + w).trim();
+          } else {
+            if (cur) chunks.push(cur);
+            cur = w;
+          }
+        }
+        if (cur) chunks.push(cur);
+      }
+    }
+    return chunks.length > 0 ? chunks : [clean];
+  };
+
+  // Play complete Arabic recitation via chunked speech synthesis (for Duas without MP3 URLs)
   const playSpeechSynthesis = (item: RuqyahItem, slow: boolean = false) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       setIsPlaying(false);
@@ -235,27 +322,15 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
     isUsingSpeechRef.current = true;
     setIsPlaying(true);
 
-    // Thoroughly strip Bengali numerals/characters, brackets, punctuation so Arabic TTS voice recites completely without halting
-    const cleanArabic = item.arabic
-      .replace(/[\u0980-\u09FF۝০-৯0-9\(\)\{\}\[\]\.,\/\\«»\-–—:;]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    if (!cleanArabic) {
+    const chunks = splitArabicForSpeech(item.arabic);
+    if (chunks.length === 0) {
       setIsPlaying(false);
       return;
     }
 
-    const utterance = new SpeechSynthesisUtterance(cleanArabic);
-    utterance.lang = 'ar-SA';
-    utterance.rate = slow ? 0.72 : playbackSpeed * 0.85;
-
-    // Retain global and ref pointers to prevent Chrome/Safari garbage collector from cancelling recitation prematurely
-    activeUtteranceRef.current = utterance;
-    (window as any).__ruqyahUtterance = utterance;
-
-    // Estimate realistic speaking duration based on Arabic text length
-    const estimatedDuration = Math.max(6, Math.round((cleanArabic.length * 0.17) / utterance.rate));
+    const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+    const rate = slow ? 0.72 : playbackSpeedRef.current * 0.85;
+    const estimatedDuration = Math.max(6, Math.round((totalLen * 0.17) / rate));
     speechDurationRef.current = estimatedDuration;
     speechStartTimeRef.current = Date.now();
 
@@ -272,15 +347,12 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
       const curSec = Math.floor(elapsed % 60);
       setCurrentTimeFormatted(`${curMin.toString().padStart(2, '0')}:${curSec.toString().padStart(2, '0')}`);
 
-      if (elapsed >= estimatedDuration) {
-        if (speechTimerRef.current) {
-          clearInterval(speechTimerRef.current);
-          speechTimerRef.current = null;
-        }
+      if (elapsed >= estimatedDuration && speechTimerRef.current) {
+        clearInterval(speechTimerRef.current);
+        speechTimerRef.current = null;
       }
     }, 250);
 
-    // Circumvent Chromium's 14-second audio pause bug
     if (speechResumeIntervalRef.current) {
       clearInterval(speechResumeIntervalRef.current);
     }
@@ -290,79 +362,204 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
       }
     }, 4000);
 
-    utterance.onend = () => {
-      if (speechTimerRef.current) {
-        clearInterval(speechTimerRef.current);
-        speechTimerRef.current = null;
+    const queueId = ++speechQueueIdRef.current;
+
+    const speakChunkAt = (chunkIdx: number) => {
+      if (speechQueueIdRef.current !== queueId || !isUsingSpeechRef.current) return;
+      if (chunkIdx >= chunks.length) {
+        if (speechTimerRef.current) {
+          clearInterval(speechTimerRef.current);
+          speechTimerRef.current = null;
+        }
+        if (speechResumeIntervalRef.current) {
+          clearInterval(speechResumeIntervalRef.current);
+          speechResumeIntervalRef.current = null;
+        }
+        activeUtteranceRef.current = null;
+        setCurrentProgress(100);
+        if (isLoopingRef.current) {
+          playSpeechSynthesis(item, slow);
+        } else {
+          setIsPlaying(false);
+          handleNextTrack();
+        }
+        return;
       }
-      if (speechResumeIntervalRef.current) {
-        clearInterval(speechResumeIntervalRef.current);
-        speechResumeIntervalRef.current = null;
-      }
-      activeUtteranceRef.current = null;
-      setCurrentProgress(100);
-      if (isLooping) {
-        playSpeechSynthesis(item, slow);
-      } else {
+
+      const utterance = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+      utterance.lang = 'ar-SA';
+      utterance.rate = rate;
+      activeUtteranceRef.current = utterance;
+      (window as unknown as { __ruqyahUtterance?: SpeechSynthesisUtterance }).__ruqyahUtterance = utterance;
+
+      utterance.onend = () => {
+        if (speechQueueIdRef.current !== queueId) return;
+        speakChunkAt(chunkIdx + 1);
+      };
+
+      utterance.onerror = () => {
+        if (speechQueueIdRef.current !== queueId) return;
+        if (speechTimerRef.current) {
+          clearInterval(speechTimerRef.current);
+          speechTimerRef.current = null;
+        }
+        if (speechResumeIntervalRef.current) {
+          clearInterval(speechResumeIntervalRef.current);
+          speechResumeIntervalRef.current = null;
+        }
+        activeUtteranceRef.current = null;
         setIsPlaying(false);
-        handleNextTrack();
-      }
+      };
+
+      window.speechSynthesis.speak(utterance);
     };
 
-    utterance.onerror = () => {
-      if (speechTimerRef.current) {
-        clearInterval(speechTimerRef.current);
-        speechTimerRef.current = null;
-      }
-      if (speechResumeIntervalRef.current) {
-        clearInterval(speechResumeIntervalRef.current);
-        speechResumeIntervalRef.current = null;
-      }
-      activeUtteranceRef.current = null;
-      setIsPlaying(false);
-    };
+    speakChunkAt(0);
+  };
 
-    window.speechSynthesis.speak(utterance);
+  // Helper to resolve audio URL with selected melodious reciter (Saad Al-Ghamdi or Mishary Alafasy)
+  const resolveVoiceUrl = (rawUrl?: string, voiceId: string = selectedVoiceIdRef.current): string | undefined => {
+    if (!rawUrl) return undefined;
+    const rec = RUQYAH_VOICE_OPTIONS.find((v) => v.id === voiceId) || RUQYAH_VOICE_OPTIONS[0];
+    return rawUrl.replace(/everyayah\.com\/data\/[^/]+\//, `everyayah.com/data/${rec.folder}/`);
+  };
+
+  const preloadNextSubTrack = (item: RuqyahItem, subIdx: number, voiceId: string) => {
+    if (!item.audioUrls || subIdx + 1 >= item.audioUrls.length || !preloadAudioRef.current) return;
+    const nextUrl = resolveVoiceUrl(item.audioUrls[subIdx + 1], voiceId);
+    if (!nextUrl) return;
+    try {
+      preloadAudioRef.current.src = nextUrl;
+      preloadAudioRef.current.load();
+    } catch {
+      // ignore
+    }
+  };
+
+  const startMp3Track = (
+    item: RuqyahItem,
+    subIdx: number,
+    voiceId: string,
+    slow: boolean,
+    attempt = 0,
+    usedAlt = false
+  ) => {
+    const hasUrls = Boolean(item.audioUrls && item.audioUrls.length > 0);
+    const rawUrl = hasUrls
+      ? item.audioUrls![subIdx] || item.audioUrls![0]
+      : slow
+      ? item.audioSlowUrl || item.audioFullUrl
+      : item.audioFullUrl || item.audioSlowUrl;
+    const audioUrl = resolveVoiceUrl(rawUrl, voiceId);
+
+    if (!audioUrl || !audioRef.current) {
+      playSpeechSynthesis(item, slow);
+      return;
+    }
+
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
+    const reqId = ++playRequestIdRef.current;
+    retryStateRef.current = { attempt, usedAlt };
+    isUsingSpeechRef.current = false;
+
+    setSubTrackIndex(subIdx);
+    subTrackIndexRef.current = subIdx;
+    setCurrentProgress(0);
+
+    const audio = audioRef.current;
+    audio.src = audioUrl;
+    audio.playbackRate = slow ? 0.8 : playbackSpeedRef.current;
+    audio.loop = false;
+    audio.load();
+    preloadNextSubTrack(item, subIdx, voiceId);
+
+    const p = audio.play();
+    if (p) {
+      p.then(() => {
+        if (playRequestIdRef.current !== reqId) return;
+        if (audioRef.current) {
+          audioRef.current.playbackRate = slow ? 0.8 : playbackSpeedRef.current;
+        }
+        setIsPlaying(true);
+      }).catch((err: unknown) => {
+        if (playRequestIdRef.current !== reqId) return;
+        const errName = (err as { name?: string })?.name;
+        if (errName === 'NotAllowedError') {
+          setIsPlaying(false);
+          return;
+        }
+        recoverOrAdvanceAudio(item, subIdx, voiceId, slow, reqId);
+      });
+    }
+  };
+
+  const recoverOrAdvanceAudio = (
+    item: RuqyahItem,
+    subIdx: number,
+    voiceId: string,
+    slow: boolean,
+    reqId: number
+  ) => {
+    if (playRequestIdRef.current !== reqId) return;
+    const { attempt, usedAlt } = retryStateRef.current;
+
+    if (attempt < 1) {
+      retryTimerRef.current = setTimeout(() => {
+        if (playRequestIdRef.current !== reqId) return;
+        startMp3Track(item, subIdx, voiceId, slow, attempt + 1, usedAlt);
+      }, 450);
+      return;
+    }
+
+    if (!usedAlt) {
+      const altVoice = voiceId === 'ghamadi' ? 'alafasy' : 'ghamadi';
+      startMp3Track(item, subIdx, altVoice, slow, 0, true);
+      return;
+    }
+
+    if (item.audioUrls && subIdx + 1 < item.audioUrls.length) {
+      startMp3Track(item, subIdx + 1, selectedVoiceIdRef.current, slow, 0, false);
+      return;
+    }
+
+    playSpeechSynthesis(item, slow);
   };
 
   // Play a specific Ruqyah item completely
-  const handlePlayItem = (item: RuqyahItem, slow: boolean = false, subIdx: number = 0) => {
+  const handlePlayItem = (
+    item: RuqyahItem,
+    slow: boolean = false,
+    subIdx: number = 0,
+    voiceOverride?: string
+  ) => {
     triggerHaptic(20);
     stopAllAudio();
+    const voiceId = voiceOverride || selectedVoiceIdRef.current;
     setActiveItem(item);
+    activeItemRef.current = item;
     setIsSlowMode(slow);
+    isSlowModeRef.current = slow;
     setSubTrackIndex(subIdx);
+    subTrackIndexRef.current = subIdx;
     setIsPlaying(true);
     ruqyahManager.recordHistory(item.id);
 
-    const hasUrls = item.audioUrls && item.audioUrls.length > 0;
-    const audioUrl = hasUrls
-      ? item.audioUrls![subIdx] || item.audioUrls![0]
-      : (slow ? (item.audioSlowUrl || item.audioFullUrl) : (item.audioFullUrl || item.audioSlowUrl));
-
-    if (audioUrl) {
-      if (audioRef.current) {
-        isUsingSpeechRef.current = false;
-        audioRef.current.src = audioUrl;
-        audioRef.current.playbackRate = slow ? 0.8 : playbackSpeed;
-        audioRef.current.loop = false;
-        audioRef.current
-          .play()
-          .then(() => setIsPlaying(true))
-          .catch(() => {
-            // If network audio fails or offline, fall back to complete Arabic recitation
-            playSpeechSynthesis(item, slow);
-          });
-      }
+    const hasMp3 = Boolean((item.audioUrls && item.audioUrls.length > 0) || item.audioFullUrl || item.audioSlowUrl);
+    if (hasMp3) {
+      startMp3Track(item, subIdx, voiceId, slow, 0, false);
     } else {
-      // Masnoon Dua or audio unavailable: recite full Arabic text
       playSpeechSynthesis(item, slow);
     }
   };
 
   const handleTogglePlayPause = () => {
     triggerHaptic(15);
-    if (!activeItem) {
+    const curItem = activeItemRef.current;
+    if (!curItem) {
       const routine = ruqyahManager.getDailyProtectionRoutine();
       handlePlayItem(routine[0]);
       return;
@@ -382,17 +579,18 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
       setIsPlaying(false);
     } else {
       if (!isUsingSpeechRef.current && audioRef.current && audioRef.current.src && audioRef.current.src.startsWith('http')) {
+        audioRef.current.playbackRate = isSlowModeRef.current ? 0.8 : playbackSpeedRef.current;
         audioRef.current
           .play()
           .then(() => setIsPlaying(true))
           .catch(() => {
-            if (activeItem) playSpeechSynthesis(activeItem, isSlowMode);
+            handlePlayItem(curItem, isSlowModeRef.current, subTrackIndexRef.current);
           });
       } else if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
         setIsPlaying(true);
-      } else if (activeItem) {
-        handlePlayItem(activeItem, isSlowMode);
+      } else {
+        handlePlayItem(curItem, isSlowModeRef.current, subTrackIndexRef.current);
       }
     }
   };
@@ -464,7 +662,7 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
   const handleShareItem = (item: RuqyahItem, e: React.MouseEvent) => {
     e.stopPropagation();
     triggerHaptic(15);
-    const shareText = `রুকইয়াহ: ${item.titleBn}\n${item.arabic}\nঅর্থ: "${item.translationBn}"\n\nসূত্র: ${item.source}\n(Noor Quran - রুকইয়াহ শারইয়াহ)`;
+    const shareText = `রুকইয়াহ: ${item.titleBn}\n${item.arabic}\nঅর্থ: "${item.translationBn}"\n\nসূত্র: ${item.source}\n(Deen Day - রুকইয়াহ শারইয়াহ)`;
     if (navigator.share) {
       navigator.share({ title: item.titleBn, text: shareText }).catch(() => {});
     } else if (navigator.clipboard) {
@@ -491,28 +689,23 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
     }
   };
 
-  // Audio Ended: seamlessly advances sub-tracks (e.g. 3 Quls or 2 ayahs) or whole playlist
+  // Audio Ended: uses live refs so sequential sub-tracks always play to full completion
   const onAudioEnded = () => {
-    if (activeItem?.audioUrls && subTrackIndex + 1 < activeItem.audioUrls.length) {
-      const nextSub = subTrackIndex + 1;
-      setSubTrackIndex(nextSub);
-      if (audioRef.current) {
-        audioRef.current.src = activeItem.audioUrls[nextSub];
-        audioRef.current.currentTime = 0;
-        audioRef.current.play().catch(() => {});
-      }
+    const item = activeItemRef.current;
+    const curSub = subTrackIndexRef.current;
+    const voiceId = selectedVoiceIdRef.current;
+    const slow = isSlowModeRef.current;
+
+    if (item?.audioUrls && curSub + 1 < item.audioUrls.length) {
+      startMp3Track(item, curSub + 1, voiceId, slow, 0, false);
       return;
     }
 
-    if (isLooping && audioRef.current) {
-      setSubTrackIndex(0);
-      if (activeItem?.audioUrls && activeItem.audioUrls.length > 0) {
-        audioRef.current.src = activeItem.audioUrls[0];
-      }
-      audioRef.current.currentTime = 0;
-      audioRef.current.play().catch(() => {});
+    if (isLoopingRef.current && item) {
+      startMp3Track(item, 0, voiceId, slow, 0, false);
     } else {
       setSubTrackIndex(0);
+      subTrackIndexRef.current = 0;
       handleNextTrack();
     }
   };
@@ -541,19 +734,30 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
 
   return (
     <div className="pb-36 pt-1 px-3 sm:px-4 max-w-2xl mx-auto space-y-4 text-[#1F2937] dark:text-slate-100 font-sans">
-      {/* Hidden Audio Element */}
+      {/* Hidden Audio Elements (Active + Next-Track Preloader) */}
       <audio
         ref={audioRef}
+        playsInline
+        preload="auto"
         onTimeUpdate={onTimeUpdate}
         onEnded={onAudioEnded}
         onError={() => {
-          if (activeItem) {
-            playSpeechSynthesis(activeItem, isSlowMode);
-          } else {
+          const item = activeItemRef.current;
+          if (!item || isUsingSpeechRef.current) {
             setIsPlaying(false);
+            return;
           }
+          recoverOrAdvanceAudio(
+            item,
+            subTrackIndexRef.current,
+            selectedVoiceIdRef.current,
+            isSlowModeRef.current,
+            playRequestIdRef.current
+          );
         }}
+        className="hidden"
       />
+      <audio ref={preloadAudioRef} preload="auto" muted className="hidden" />
 
       {/* Floating Toast Notification */}
       {toastMessage && (
@@ -991,7 +1195,7 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
                     {/* Arabic Text Preview */}
                     <div className="py-1 text-right" dir="rtl">
                       <p className="font-uthmani text-base sm:text-lg text-[#10235A] dark:text-white font-bold leading-relaxed line-clamp-2">
-                        {item.arabic}
+                        {normalizeQuranArabic(item.arabic)}
                       </p>
                     </div>
 
@@ -1074,7 +1278,7 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
               {/* Arabic Box */}
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#142042] border border-[#E7D9DE] dark:border-[#1C2D5A] text-right" dir="rtl">
                 <p className="font-uthmani text-xl sm:text-2xl font-bold leading-loose text-[#10235A] dark:text-white">
-                  {detailItem.arabic}
+                  {normalizeQuranArabic(detailItem.arabic)}
                 </p>
               </div>
 
@@ -1148,37 +1352,46 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
         </div>
       )}
 
-      {/* 4. COMPACT MINI AUDIO PLAYER (Fixed Above Bottom Navigation) */}
+      {/* 4. COMPACT MINI AUDIO PLAYER (Fixed Clearly Above Bottom Navigation) */}
       {activeItem && (
-        <div className="fixed bottom-16 left-0 right-0 z-30 px-2 sm:px-4 max-w-lg mx-auto">
-          <div className="rounded-3xl bg-[#10235A]/95 text-white backdrop-blur-md p-3 sm:p-3.5 shadow-xl border border-[#24386E] space-y-2">
-            {/* Progress Bar in Rose Quartz */}
-            <div className="w-full bg-white/10 rounded-full h-1 overflow-hidden">
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-[45] px-2 sm:px-4 max-w-lg mx-auto">
+          <div className="rounded-3xl bg-[#083B40]/95 text-white backdrop-blur-md p-3 sm:p-3.5 shadow-2xl border border-[#B9E2DD]/35 space-y-2">
+            {/* Progress Bar */}
+            <div className="w-full bg-white/15 rounded-full h-1.5 overflow-hidden">
               <div
-                className="bg-[#E9B7C3] h-full rounded-full transition-all duration-200"
-                style={{ width: `${currentProgress}%` }}
+                className="bg-[#B9E2DD] h-full rounded-full transition-all duration-200"
+                style={{
+                  width: `${
+                    activeItem.audioUrls && activeItem.audioUrls.length > 1
+                      ? ((subTrackIndex + currentProgress / 100) / activeItem.audioUrls.length) * 100
+                      : currentProgress
+                  }%`,
+                }}
               />
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2.5">
               {/* Item Info */}
               <div
                 onClick={() => setDetailItem(activeItem)}
                 className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
               >
-                <div className="w-9 h-9 rounded-2xl bg-white/10 border border-white/15 text-[#E9B7C3] flex items-center justify-center shrink-0">
-                  <Volume2 className="w-4.5 h-4.5 animate-pulse" />
+                <div className="w-9 h-9 rounded-2xl bg-white/10 border border-white/15 text-[#B9E2DD] flex items-center justify-center shrink-0">
+                  <Volume2 className={`w-4.5 h-4.5 ${isPlaying ? 'animate-pulse' : ''}`} />
                 </div>
-                <div className="truncate">
+                <div className="min-w-0">
                   <h5 className="text-xs font-bold text-white truncate">
                     {activeItem.titleBn}
                   </h5>
-                  <div className="flex items-center gap-2 text-[10px] text-[#F8E8ED]/80">
+                  <div className="flex items-center gap-1.5 text-[10px] text-[#E6F3F2]/85 flex-wrap">
                     <span>{currentTimeFormatted} / {durationFormatted}</span>
-                    <span>•</span>
-                    <span className="text-[#E9B7C3]">{isSlowMode ? 'লার্ন অডিও (0.8x)' : `${playbackSpeed}x`}</span>
+                    {activeItem.audioUrls && activeItem.audioUrls.length > 1 && (
+                      <span className="text-[#B9E2DD] font-bold">
+                        · অংশ {subTrackIndex + 1}/{activeItem.audioUrls.length}
+                      </span>
+                    )}
                     {sleepTimeRemaining !== null && (
-                      <span className="text-[#E9B7C3] font-mono">
+                      <span className="text-[#B9E2DD] font-mono">
                         ⏰ {Math.ceil(sleepTimeRemaining / 60)} মি.
                       </span>
                     )}
@@ -1198,7 +1411,7 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
 
                 <button
                   onClick={handleTogglePlayPause}
-                  className="w-9 h-9 rounded-full bg-[#E9B7C3] text-[#10235A] font-bold flex items-center justify-center shadow-md active:scale-95 transition-transform cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-[#B9E2DD] text-[#083B40] font-bold flex items-center justify-center shadow-md active:scale-95 transition-transform cursor-pointer"
                   title={isPlaying ? 'পজ' : 'চালু করুন'}
                 >
                   {isPlaying ? (
@@ -1228,7 +1441,7 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
                     else showToast('স্লিপ টাইমার বন্ধ');
                   }}
                   className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                    sleepTimerMinutes ? 'bg-[#E9B7C3]/20 text-[#E9B7C3]' : 'text-slate-400 hover:text-white'
+                    sleepTimerMinutes ? 'bg-[#B9E2DD]/25 text-[#B9E2DD]' : 'text-slate-300 hover:text-white'
                   }`}
                   title="স্লিপ টাইমার"
                 >
@@ -1238,17 +1451,44 @@ export const RuqyahHome: React.FC<RuqyahHomeProps> = ({
                 {/* Close Player */}
                 <button
                   onClick={() => {
-                    if (audioRef.current) audioRef.current.pause();
+                    stopAllAudio();
                     setIsPlaying(false);
                     setActiveItem(null);
                   }}
-                  className="w-7 h-7 rounded-full text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-full text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
                   title="বন্ধ করুন"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
+
+            {/* Melodious Qari Switcher inside Mini-Player */}
+            {(activeItem.audioUrls?.length || activeItem.audioFullUrl) && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                {RUQYAH_VOICE_OPTIONS.map((voice) => {
+                  const active = selectedVoiceId === voice.id;
+                  return (
+                    <button
+                      key={voice.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(12);
+                        setSelectedVoiceId(voice.id);
+                        handlePlayItem(activeItem, isSlowMode, subTrackIndex, voice.id);
+                      }}
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#B9E2DD] text-[#083B40] border-[#B9E2DD]'
+                          : 'bg-white/10 text-[#E6F3F2] border-white/15 hover:bg-white/20'
+                      }`}
+                    >
+                      {voice.labelBn}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

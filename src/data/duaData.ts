@@ -10,6 +10,7 @@ export const DUA_CATEGORIES = [
   { id: 'darood', nameBn: 'দুরুদ শরিফ', nameEn: 'Durood Sharif' },
   { id: 'forgiveness', nameBn: 'ইস্তিগফার ও ক্ষমা প্রার্থনা', nameEn: 'Forgiveness' },
   { id: 'parents', nameBn: 'পিতা-মাতার জন্য', nameEn: 'Parents' },
+  { id: 'ramadan_fasting', nameBn: 'রোজা ও ইফতার', nameEn: 'Fasting & Iftar' },
 ];
 
 export const DUAS_LIST: DuaItem[] = [
@@ -25,23 +26,291 @@ export const DUAS_LIST: DuaItem[] = [
     translationEn: 'O Allah, You are my Lord; none has the right to be worshipped but You. You created me and I am Your slave...',
     reference: 'Sahih al-Bukhari: 6306',
     referenceBn: 'সহিহ বুখারি: ৬৩০৬',
-    benefitsBn: 'যে ব্যক্তি দিনে বিশ্বাস নিয়ে পড়বে এবং সন্ধ্যায় মৃত্যুর আগেই মারা যাবে সে জান্নাতি হবে। অনুরূপভাবে রাতে পড়লে।',
+    benefitsBn: 'যে ব্যক্তি দিনে দৃঢ় বিশ্বাস নিয়ে পড়বে এবং সন্ধ্যায় পৌঁছার আগেই মারা যাবে সে জান্নাতি হবে। অনুরূপভাবে সন্ধ্যায় পড়লে।',
     counterTarget: 1,
+    tags: ['morning_evening'],
   },
   {
     id: 'ayatul_kursi',
     category: 'morning_evening',
     categoryBn: 'সকাল ও সন্ধ্যার আজকার',
     title: 'Ayatul Kursi',
-    titleBn: 'আয়াতুল কুরসী (কুরআনের শ্রেষ্ঠতম আয়াত)',
+    titleBn: 'আয়াতুল কুরসী (কুরআনের শ্রেষ্ঠতম আয়াত — সম্পূর্ণ)',
     arabic: 'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ',
-    transliterationBn: 'আল্লাহু লা ইলাহা ইল্লা হুয়াল হাইয়্যুল ক্বাইয়্যূম, লা তা’খুযুহু সিনাতুঁও ওয়ালা নাওম, লাহু মা ফিসসামাওয়াতি ওয়ামা ফিল আরদ্ব...',
-    translationBn: 'আল্লাহ ছাড়া কোনো সত্য উপাস্য নেই, তিনি চিরঞ্জীব, সর্বসত্তার ধারক। তন্দ্রা ও নিদ্রা তাঁকে স্পর্শ করে না। আসমান ও জমিনে যা কিছু আছে সবই তাঁর...',
-    translationEn: 'Allah - there is no deity except Him, the Ever-Living, the Sustainer of all existence...',
+    transliterationBn: 'আল্লাহু লা ইলাহা ইল্লা হুয়াল হাইয়্যুল ক্বাইয়্যূম, লা তা’খুযুহু সিনাতুঁও ওয়ালা নাওম, লাহু মা ফিসসামাওয়াতি ওয়ামা ফিল আরদ্ব। মান যাল্লাযী ইয়াশফা’উ ইনদাহু ইল্লা বি-ইযনিহ। ইয়া’লামু মা বাইনা আইদীহিম ওয়ামা খালফাহুম, ওয়ালা ইউহীতূনা বিশাইয়িম মিন ইলমিহি ইল্লা বিমা শাআ। ওয়াসিআ কুরসিয়্যুহুস সামাওয়াতি ওয়াল আরদ্ব, ওয়ালা ইয়াউদুহু হিফযুহুমা, ওয়াহুয়াল আলিয়্যুল আযীম।',
+    translationBn: 'আল্লাহ ছাড়া কোনো সত্য উপাস্য নেই; তিনি চিরঞ্জীব, সর্বসত্তার ধারক ও পরিচালক। তন্দ্রা কিংবা নিদ্রা তাঁকে স্পর্শ করে না। আসমানসমূহ ও জমিনে যা কিছু আছে সবই তাঁর। এমন কে আছে যে তাঁর অনুমতি ছাড়া তাঁর কাছে সুপারিশ করতে পারে? তাদের সামনে ও পেছনে যা কিছু আছে সবই তিনি জানেন। আর তিনি যা ইচ্ছা করেন তা ছাড়া তাঁর জ্ঞানের কিছুই তারা আয়ত্ত করতে পারে না। তাঁর কুরসি আসমানসমূহ ও জমিনকে পরিবেষ্টন করে আছে। আর এ উভয়ের রক্ষণাবেক্ষণ তাঁকে মোটেও ক্লান্ত করে না। তিনিই সর্বোচ্চ, মহান।',
+    translationEn: 'Allah - there is no deity except Him, the Ever-Living, the Sustainer of all existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great.',
     reference: 'Surah Al-Baqarah: 255 (Bukhari)',
     referenceBn: 'সূরা বাকারা: ২৫৫, সহিহ বুখারি',
-    benefitsBn: 'ফরজ নামাজের পর পড়লে মৃত্যুর সাথে সাথে জান্নাত। ঘরে পড়লে শয়তান প্রবেশ করতে পারে না।',
+    benefitsBn: 'সকাল-সন্ধ্যা ও প্রতি ফরজ নামাজের পর পড়লে জিন-শয়তানের অনিষ্ট থেকে সুরক্ষা ও মৃত্যুর সাথে সাথে জান্নাতের সুসংবাদ।',
     counterTarget: 1,
+  },
+  {
+    id: 'morning_evening_protection_evil',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Protection from Created Evil (3x Morning & Evening)',
+    titleBn: 'সৃষ্ট সকল কিছুর অনিষ্ট থেকে আশ্রয়ের দোয়া (সকাল ও সন্ধ্যায় ৩ বার)',
+    arabic:
+      'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ',
+    transliterationBn:
+      'আঊযু বিকালিমাতিল্লাহিত তাম্মাতি মিন শাররি মা খালাক্ব।',
+    translationBn:
+      'আমি আল্লাহর পরিপূর্ণ কালিমাসমূহের আশ্রয় প্রার্থনা করছি— তাঁর সৃষ্ট সকল কিছুর অনিষ্ট থেকে।',
+    translationEn:
+      'I seek refuge in the perfect words of Allah from the evil of what He has created.',
+    reference: "Jami' at-Tirmidhi: 3604",
+    referenceBn: 'জামে আত-তিরমিজি: ৩৬০৪',
+    benefitsBn: 'রাসূলুল্লাহ (সা.) বলেন: যে ব্যক্তি সকাল ও সন্ধ্যায় ৩ বার এই দোয়া পাঠ করবে, কোনো বিষাক্ত প্রাণী, জাদু, বদনজর বা আল্লাহর সৃষ্ট কোনো কিছুর অনিষ্ট ও ক্ষতি তাকে স্পর্শ করতে পারবে না।',
+    counterTarget: 3,
+  },
+  {
+    id: 'morning_evening_bismillah_protection',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Protection from Harm on Earth and in Heaven (3x Morning & Evening)',
+    titleBn: 'আসমান ও জমিনের সর্বপ্রকার ক্ষতি থেকে নিরাপত্তার দোয়া (সকাল ও সন্ধ্যায় ৩ বার)',
+    arabic:
+      'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
+    transliterationBn:
+      'বিসমিল্লাহিল্লাযী লা ইয়াদুররু মাআসমিহী শাইউন ফিল আরদ্বি ওয়ালা ফিস সামা-ই ওয়াহুয়াস সামীউল আলীম।',
+    translationBn:
+      'সেই আল্লাহর নামে আশ্রয় নিচ্ছি, যাঁর নামের বরকতে আসমান ও জমিনের কোনো কিছুই কোনো ক্ষতি করতে পারে না; আর তিনি সর্বশ্রোতা, সর্বজ্ঞ।',
+    translationEn:
+      'In the name of Allah with whose name nothing on earth or in heaven can cause harm, and He is the All-Hearing, All-Knowing.',
+    reference: "Jami' at-Tirmidhi: 3388",
+    referenceBn: 'জামে আত-তিরমিজি: ৩৩৮৮',
+    benefitsBn: 'যে ব্যক্তি প্রতিদিন সকালে ৩ বার ও সন্ধ্যায় ৩ বার এই দোয়া পাঠ করবে, দিন ও রাতের মধ্যে হঠাৎ কোনো বিপদ, দুর্ঘটনা, অসুস্থতা বা ক্ষতিকর কোনো কিছুই তাকে আঘাত করতে পারবে না।',
+    counterTarget: 3,
+  },
+  {
+    id: 'morning_evening_hasbiyallah',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Reliance on Allah, Lord of the Mighty Throne (7x Morning & Evening)',
+    titleBn: 'মহান আরশের অধিপতি আল্লাহর ওপর তাওয়াক্কুলের দোয়া (সকাল ও সন্ধ্যায় ৭ বার)',
+    arabic:
+      'حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ، عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ',
+    transliterationBn:
+      'হাসবিয়াল্লাহু লা ইলাহা ইল্লা হুয়া, আলাইহি তাওয়াক্কালতু ওয়াহুয়া রাব্বুল আরশিল আযীম।',
+    translationBn:
+      'আমার জন্য আল্লাহই যথেষ্ট; তিনি ছাড়া কোনো সত্য উপাস্য নেই। আমি তাঁরই ওপর ভরসা করি এবং তিনি মহান আরশের অধিপতি।',
+    translationEn:
+      'Sufficient for me is Allah; there is no deity except Him. On Him I have relied, and He is the Lord of the Great Throne.',
+    reference: 'Surah At-Tawbah (9:129), Sunan Abi Dawud: 5081',
+    referenceBn: 'সূরা আত-তাওবাহ (৯:১২৯), সুনান আবি দাউদ: ৫০৮১',
+    benefitsBn: 'যে ব্যক্তি সকাল ও সন্ধ্যায় ৭ বার এ দোয়া পাঠ করবে, দুনিয়া ও আখেরাতের যেসব বিষয় তাকে চিন্তিত ও পেরেশান করে, আল্লাহ নিজেই তার সব দুশ্চিন্তার জন্য যথেষ্ট হয়ে যাবেন ও সাহায্য করবেন।',
+    counterTarget: 7,
+  },
+  {
+    id: 'surah_ikhlas_morning_evening',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Surah Al-Ikhlas (3x Morning & Evening)',
+    titleBn: 'সূরা আল-ইখলাস (সকাল ও সন্ধ্যায় ৩ বার)',
+    arabic:
+      'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ',
+    transliterationBn:
+      'বিসমিল্লাহির রাহমানির রাহীম। কুল হুওয়াল্লাহু আহাদ। আল্লাহুস সামাদ। লাম ইয়ালিদ ওয়ালাম ইউলাদ। ওয়ালাম ইয়াকুল্লাহু কুফুওয়ান আহাদ।',
+    translationBn:
+      'পরম করুণাময় ও অসীম দয়ালু আল্লাহর নামে। বলুন, তিনিই আল্লাহ, এক-অদ্বিতীয়। আল্লাহ অমুখাপেক্ষী। তিনি কাউকে জন্ম দেননি এবং কারও থেকে জন্ম নেননি। আর তাঁর সমতুল্য কেউই নেই।',
+    translationEn:
+      'Say: He is Allah, the One; Allah, the Eternal Refuge. He neither begets nor is born, nor is there to Him any equivalent.',
+    reference: 'Sunan Abi Dawud: 5082',
+    referenceBn: 'সুনান আবি দাউদ: ৫০৮২',
+    benefitsBn: 'সূরা আল-ইখলাস পবিত্র কুরআনের এক-তৃতীয়াংশের সমান সওয়াবের অধিকারী; সকাল-সন্ধ্যা ৩ বার করে পড়লে তাওহীদের দৃঢ়তা ও আল্লাহর বিশেষ হেফাজত অর্জিত হয়।',
+    counterTarget: 3,
+  },
+  {
+    id: 'surah_falaq_morning_evening',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Surah Al-Falaq (3x Morning & Evening)',
+    titleBn: 'সূরা আল-ফালাক্ব (সকাল ও সন্ধ্যায় ৩ বার)',
+    arabic:
+      'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ',
+    transliterationBn:
+      'বিসমিল্লাহির রাহমানির রাহীম। কুল আউযু বিরাব্বিল ফালাক্ব। মিন শাররি মা খালাক্ব। ওয়ামিন শাররি গাসিক্বিন ইযা ওয়াক্বাব। ওয়ামিন শাররিন নাফফাসাতি ফিল উক্বাদ। ওয়ামিন শাররি হাসিদিন ইযা হাসাদ।',
+    translationBn:
+      'পরম করুণাময় ও অসীম দয়ালু আল্লাহর নামে। বলুন, আমি আশ্রয় চাই ঊষার প্রতিপালকের নিকট— তাঁর সৃষ্ট সকল কিছুর অনিষ্ট থেকে, রাতের অন্ধকারের অনিষ্ট থেকে যখন তা গভীর হয়, গিরায় ফুঁ দানকারী জাদুকরদের অনিষ্ট থেকে এবং হিংসুকের অনিষ্ট থেকে যখন সে হিংসা করে।',
+    translationEn:
+      'Say: I seek refuge in the Lord of daybreak from the evil of that which He created, from the evil of darkness when it settles, from the evil of blowers in knots, and from the evil of an envier when he envies.',
+    reference: 'Sunan Abi Dawud: 5082',
+    referenceBn: 'সুনান আবি দাউদ: ৫০৮২',
+    benefitsBn: 'সূরা আল-ফালাক্ব সকাল-সন্ধ্যা ৩ বার করে পড়লে জাদু-টোনা, হিংসা, বদনজর ও রাতের সকল প্রকার গোপন অনিষ্ট থেকে সুরক্ষা পাওয়া যায়।',
+    counterTarget: 3,
+  },
+  {
+    id: 'surah_nas_morning_evening',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Surah An-Nas (3x Morning & Evening)',
+    titleBn: 'সূরা আন-নাস (সকাল ও সন্ধ্যায় ৩ বার)',
+    arabic:
+      'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ',
+    transliterationBn:
+      'বিসমিল্লাহির রাহমানির রাহীম। কুল আউযু বিরাব্বিন নাস। মালিকিন নাস। ইলাহিন নাস। মিন শাররিল ওয়াসওয়াসিল খান্নাস। আল্লাযী ইউওয়াসউইসু ফী সুদূরিন নাস। মিনাল জিন্নাতি ওয়ান্নাস।',
+    translationBn:
+      'পরম করুণাময় ও অসীম দয়ালু আল্লাহর নামে। বলুন, আমি আশ্রয় চাই মানুষের প্রতিপালকের, মানুষের অধিপতির, মানুষের প্রকৃত উপাস্যের নিকট— আত্মগোপনকারী কুমন্ত্রণাদাতার অনিষ্ট থেকে, যে মানুষের অন্তরে কুমন্ত্রণা দেয়— জ্বিনদের মধ্য থেকে এবং মানুষের মধ্য থেকে।',
+    translationEn:
+      'Say: I seek refuge in the Lord of mankind, the Sovereign of mankind, the God of mankind, from the evil of the retreating whisperer who whispers into the breasts of mankind, from among the jinn and mankind.',
+    reference: 'Sunan Abi Dawud: 5082',
+    referenceBn: 'সুনান আবি দাউদ: ৫০৮২',
+    benefitsBn: 'শয়তানের কুমন্ত্রণা, অশান্তি, ভয়ভীতি এবং জ্বিন ও মানুষের কু-প্রভাব থেকে অন্তরকে পবিত্র ও নিরাপদ রাখতে সূরা আন-নাস সকাল-সন্ধ্যা ৩ বার করে পাঠ অতুলনীয়।',
+    counterTarget: 3,
+  },
+  {
+    id: 'morning_evening_tahlil_100',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Tahlil and Praise of Allah (100x Morning or 10x After Fajr & Asr)',
+    titleBn: 'তাহলীল ও আল্লাহর প্রশংসা (সকালে ১০০ বার অথবা ফজর ও আসরের পর ১০ বার)',
+    arabic:
+      'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    transliterationBn:
+      'লা ইলাহা ইল্লাল্লাহু ওয়াহদাহু লা শারীকা লাহু, লাহুল মুলকু ওয়ালাহুল হামদু ওয়াহুয়া আলা কুল্লি শাইয়িন ক্বাদীর।',
+    translationBn:
+      'এক আল্লাহ ছাড়া কোনো সত্য উপাস্য নেই, তাঁর কোনো শরিক নেই। সমস্ত রাজত্ব তাঁরই এবং সমস্ত প্রশংসা তাঁরই; তিনি সব কিছুর ওপর সর্বশক্তিমান।',
+    translationEn:
+      'There is no deity worthy of worship except Allah alone without partner; to Him belongs dominion and to Him belongs all praise, and He is over all things omnipotent.',
+    reference: 'Sahih Muslim: 2691, Sunan Abi Dawud: 5077',
+    referenceBn: 'সহিহ মুসলিম: ২৬৯১, সুনান আবি দাউদ: ৫০৭৭',
+    benefitsBn: 'সকালে ১০০ বার পড়লে ১০টি দাস মুক্ত করার সমান সওয়াব হয়, ১০০টি নেকি লেখা হয়, ১০০টি গুনাহ মাফ করা হয় এবং সন্ধ্যা পর্যন্ত শয়তান থেকে নিরাপদ থাকা যায়। আর ফজর ও আসরের পর অন্তত ১০ বার পড়লেও ৪টি দাস মুক্ত করার সওয়াব, ১০টি নেকি, ১০টি গুনাহ মাফ ও সুরক্ষা পাওয়া যায়।',
+    counterTarget: 100,
+  },
+  {
+    id: 'morning_evening_afiyah',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Dua for Complete Wellbeing, Faith, Family & Protection',
+    titleBn: 'দুনিয়া-আখেরাতের কল্যাণ, ক্ষমা ও পরিবার-পরিজনের নিরাপত্তার দোয়া',
+    arabic:
+      'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي، اللَّهُمَّ احْفَظْنِي مِنْ بَيْنِ يَدَيَّ وَمِنْ خَلْفِي وَعَنْ يَمِينِي وَعَنْ شِمَالِي وَمِنْ فَوْقِي، وَأَعُوذُ بِعَظَمَتِكَ أَنْ أُغْتَالَ مِنْ تَحْتِي',
+    transliterationBn:
+      'আল্লাহুম্মা ইন্নী আসআলুকাল আফওয়া ওয়াল আফিয়াতা ফিদ্দুনিয়া ওয়াল আখিরাহ। আল্লাহুম্মা ইন্নী আসআলুকাল আফওয়া ওয়াল আফিয়াতা ফী দীনী ওয়া দুনিয়াইয়া ওয়া আহলী ওয়া মালী। আল্লাহুম্মাসতুর আওরাতী ওয়া আমিন রাও’আতী। আল্লাহুম্মাহফাযনী মিন বাইনি ইয়াদাইয়া ওয়ামিন খালফী ওয়া আন ইয়ামীনী ওয়া আন শিমালী ওয়ামিন ফাওক্বী, ওয়া আউযু বিআযামাতিকা আন উগতালা মিন তাহতী।',
+    translationBn:
+      'হে আল্লাহ! আমি আপনার নিকট দুনিয়া ও আখেরাতে ক্ষমা ও সার্বিক নিরাপত্তা (সুস্থতা ও শান্তি) প্রার্থনা করছি। হে আল্লাহ! আমার দ্বীন, আমার দুনিয়া, আমার পরিবার এবং আমার সম্পদের ব্যাপারে আপনার নিকট ক্ষমা ও নিরাপত্তা চাই। হে আল্লাহ! আমার গোপন ত্রুটিসমূহ ঢেকে রাখুন এবং আমার ভয়ভীতিকে নিরাপত্তায় বদলে দিন। হে আল্লাহ! আমাকে সামনে থেকে, পেছন থেকে, ডান থেকে, বাম থেকে এবং ওপর থেকে হেফাজত করুন; আর আমি আপনার মহত্ত্বের আশ্রয় চাই যেন নিচের দিক থেকে হঠাৎ কোনো বিপদে আক্রান্ত না হই।',
+    translationEn:
+      'O Allah, I ask You for pardon and well-being in this life and the next. O Allah, I ask You for pardon and well-being in my religion, worldly affairs, family, and wealth. Conceal my faults, calm my fears, and guard me from every direction.',
+    reference: 'Sunan Abu Dawud: 5074, Sunan Ibn Majah: 3871 (Sahih)',
+    referenceBn: 'সুনান আবু দাউদ: ৫০৭৪, ইবনে মাজাহ: ৩৮৭১ (সহিহ)',
+    benefitsBn: 'নবী করীম (সা.) প্রতিদিন সকাল ও সন্ধ্যায় কখনো এ দোয়া পাঠ করা ছাড়তেন না; এতে নিজের, পরিবারের, সম্পদের ও সার্বিক জীবনের কল্যাণ ও নিরাপত্তা নিশ্চিত হয়।',
+    counterTarget: 1,
+  },
+  {
+    id: 'morning_beneficial_knowledge_rizq',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Dua for Beneficial Knowledge, Halal Sustenance & Accepted Deeds',
+    titleBn: 'উপকারী জ্ঞান, হালাল রিজিক ও কবুলযোগ্য নেক আমলের দোয়া',
+    arabic:
+      'اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا',
+    transliterationBn:
+      'আল্লাহুম্মা ইন্নী আসআলুকা ইলমান নাফি’আন, ওয়া রিযক্বান ত্বায়্যিবান, ওয়া আমালাম মুতাক্বাব্বালা।',
+    translationBn:
+      'হে আল্লাহ! আমি আপনার নিকট উপকারী জ্ঞান, হালাল ও পবিত্র রিজিক এবং আপনার দরবারে কবুলযোগ্য নেক আমলের তাওফিক প্রার্থনা করছি।',
+    translationEn:
+      'O Allah, I ask You for beneficial knowledge, goodly (halal) provision, and acceptable deeds.',
+    reference: 'Sunan Ibn Majah: 925 (Sahih)',
+    referenceBn: 'সুনান ইবনে মাজাহ: ৯২৫ (সহিহ)',
+    benefitsBn: 'প্রতিদিন ফজরের নামাজের পর ও সকালে এই দোয়া পাঠে জীবনের বরকত, হালাল জীবিকা, জ্ঞান ও ইবাদতে কবুলিয়ত অর্জিত হয়।',
+    counterTarget: 1,
+  },
+  {
+    id: 'morning_evening_kingdom_allah',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Morning & Evening Supplication for Goodness of the Day & Night',
+    titleBn: 'দিন ও রাতের কল্যাণ কামনা এবং আলস্য-কষ্ট থেকে আশ্রয়ের দোয়া',
+    arabic:
+      'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذَا الْيَوْمِ وَخَيْرَ مَا بَعْدَهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذَا الْيَوْمِ وَشَرِّ مَا بَعْدَهُ، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ',
+    transliterationBn:
+      'আসবাহনা ওয়া আসবাহাল মুলকু লিল্লাহি ওয়ালহামদু লিল্লাহ (সন্ধ্যায়: আমসাইনা ওয়া আমসাল মুলকু লিল্লাহ), লা ইলাহা ইল্লাল্লাহু ওয়াহদাহু লা শারীকা লাহু, লাহুল মুলকু ওয়ালাহুল হামদু ওয়াহুয়া আলা কুল্লি শাইয়িন ক্বাদীর। রাব্বি আসআলুকা খাইরা মা ফী হাযাল ইয়াওমি ওয়া খাইরা মা বা’দাহু (সন্ধ্যায়: ফী হাযিহিল লাইলাতি...), ওয়া আউযু বিকা মিন শাররি মা ফী হাযাল ইয়াওমি ওয়া শাররি মা বা’দাহু, রাব্বি আউযু বিকা মিনাল কাসালি ওয়া সূয়িল কিবার।',
+    translationBn:
+      'আমরা ও সমস্ত রাজত্ব আল্লাহরই জন্য সকালে উপনীত হয়েছি (সন্ধ্যায়: সন্ধ্যায় উপনীত হয়েছি) এবং সমস্ত প্রশংসা আল্লাহরই জন্য। এক আল্লাহ ছাড়া কোনো সত্য ইলাহ নেই; সমস্ত রাজত্ব ও প্রশংসা তাঁরই এবং তিনি সব কিছুর ওপর সর্বশক্তিমান। হে আমার প্রতিপালক! আমি আপনার নিকট আজকের দিন (বা রাতের) এবং এর পরবর্তী সময়ের সকল কল্যাণ প্রার্থনা করছি এবং এর সকল অনিষ্ট, অলসতা ও বার্ধক্যের দুর্বলতা থেকে আপনার আশ্রয় চাচ্ছি।',
+    translationEn:
+      'We have reached the morning (evening) and at this very time all sovereignty belongs to Allah, and all praise is for Allah. My Lord, I ask You for the good of this day (night) and what follows it, and seek refuge from its evil, laziness, and hardships.',
+    reference: 'Sahih Muslim: 2723',
+    referenceBn: 'সহিহ মুসলিম: ২৭২৩',
+    benefitsBn: 'প্রতিদিন সকাল ও সন্ধ্যায় পড়লে সারাদিন ও সারারাতের সকল কল্যাণ নসিব হয় এবং দুনিয়া-আখেরাতের অকল্যাণ দূর হয়।',
+    counterTarget: 1,
+  },
+  {
+    id: 'morning_evening_health_body',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Dua for Physical Health, Hearing, Sight & Protection (3x)',
+    titleBn: 'শরীর, কান ও চোখের সুস্থতা এবং ঋণ-দারিদ্র্য থেকে নিরাপত্তার দোয়া',
+    arabic:
+      'اللَّهُمَّ عَافِنِي فِي بَدَنِي، اللَّهُمَّ عَافِنِي فِي سَمْعِي، اللَّهُمَّ عَافِنِي فِي بَصَرِي، لَا إِلَهَ إِلَّا أَنْتَ، اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْكُفْرِ وَالْفَقْرِ، وَأَعُوذُ بِكَ مِنْ عَذَابِ الْقَبْرِ، لَا إِلَهَ إِلَّا أَنْتَ',
+    transliterationBn:
+      'আল্লাহুম্মা আফিনী ফী বাদানী, আল্লাহুম্মা আফিনী ফী সাম’ঈ, আল্লাহুম্মা আফিনী ফী বাসারী, লা ইলাহা ইল্লা আনতা। আল্লাহুম্মা ইন্নী আউযু বিকা মিনাল কুফরি ওয়াল ফাক্বরি, ওয়া আউযু বিকা মিন আযাবিল ক্বাবরি, লা ইলাহা ইল্লা আনতা।',
+    translationBn:
+      'হে আল্লাহ! আমার দেহে সুস্থতা দান করুন, আমার শ্রবণশক্তিতে সুস্থতা দান করুন, আমার দৃষ্টিশক্তিতে সুস্থতা দান করুন; আপনি ছাড়া কোনো সত্য উপাস্য নেই। হে আল্লাহ! আমি কুফরি ও দারিদ্র্য থেকে আপনার আশ্রয় চাই এবং কবরের আজাব থেকে আপনার আশ্রয় চাই; আপনি ছাড়া কোনো সত্য উপাস্য নেই।',
+    translationEn:
+      'O Allah, grant me health in my body, health in my hearing, and health in my sight. O Allah, I seek refuge in You from disbelief, poverty, and the punishment of the grave.',
+    reference: 'Sunan Abu Dawud: 5090 (Hasan)',
+    referenceBn: 'সুনান আবু দাউদ: ৫০৯০ (হাসান)',
+    benefitsBn: 'সকালে ও সন্ধ্যায় ৩ বার করে পাঠ করলে শারীরিক রোগবালাই, দারিদ্র্য ও কবরের আজাব থেকে আল্লাহর বিশেষ হেফাজত পাওয়া যায়।',
+    counterTarget: 3,
+  },
+  {
+    id: 'morning_evening_ya_hayyu',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Dua for Setting All Affairs Right & Divine Assistance',
+    titleBn: 'জীবনের সকল কাজ সহজ ও সুন্দর করার সর্বশ্রেষ্ঠ দোয়া',
+    arabic:
+      'يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ أَصْلِحْ لِي شَأْنِي كُلَّهُ وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ',
+    transliterationBn:
+      'ইয়া হাইয়্যু ইয়া ক্বাইয়্যূমু বিরাহমাতিকা আসতাগীসু, আসলিহ লী শা’নী কুল্লাহু, ওয়ালা তাকিলনী ইলা নাফসী ত্বারফাতা আইন।',
+    translationBn:
+      'হে চিরঞ্জীব, হে সর্বসত্তার ধারক! আমি আপনার রহমতের অসিলায় সাহায্য প্রার্থনা করছি। আপনি আমার জীবনের সমস্ত বিষয় সংশোধন ও সুন্দর করে দিন এবং এক পলকের জন্যও আমাকে আমার নিজের ওপর ছেড়ে দেবেন না।',
+    translationEn:
+      'O Ever-Living, O Sustainer, in Your mercy I seek relief; rectify for me all of my affairs and do not leave me to myself even for the blink of an eye.',
+    reference: 'Al-Mustadrak al-Hakim, Sahih at-Targhib: 661',
+    referenceBn: 'মুস্তাদরাকে হাকিম, সহিহুত তারগীব: ৬৬১',
+    benefitsBn: 'সকাল-সন্ধ্যা এই দোয়া পাঠে আল্লাহ মানুষের যাবতীয় জটিল কাজ, সংসার, কর্ম ও দ্বীনি বিষয়াদি নিজ দায়িত্বে সহজ ও কল্যাণময় করে দেন।',
+    counterTarget: 1,
+  },
+  {
+    id: 'rabbana_atina_welfare',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Comprehensive Dua for Goodness in Dunya & Akhirah',
+    titleBn: 'দুনিয়া ও আখেরাতের সার্বিক কল্যাণ এবং শান্তির দোয়া (রাব্বানা আতিনা)',
+    arabic:
+      'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
+    transliterationBn:
+      'রাব্বানা আতিনা ফিদ্দুনিয়া হাসানাতাওঁ ওয়া ফিল আখিরাতি হাসানাতাওঁ ওয়া ক্বিনা আযাবান্নার।',
+    translationBn:
+      'হে আমাদের প্রতিপালক! আমাদেরকে দুনিয়াতেও কল্যাণ দান করুন এবং আখেরাতেও কল্যাণ দান করুন; আর আমাদেরকে জাহান্নামের আজাব থেকে রক্ষা করুন।',
+    translationEn:
+      'Our Lord, grant us good in this world and good in the Hereafter, and protect us from the punishment of the Fire.',
+    reference: 'Surah Al-Baqarah: 201 (Bukhari & Muslim)',
+    referenceBn: 'সূরা আল-বাকারা: ২০১ (সহিহ বুখারি ও মুসলিম)',
+    benefitsBn: 'নবী করীম (সা.) এই সর্বাত্মক (দুনিয়া ও আখেরাতের সকল কল্যাণবাহী) দোয়াটি সবচেয়ে বেশি পড়তেন; এতে সুস্থতা, শান্তি, হালাল রিজিক ও আখেরাতের নাজাত একসাথে চাওয়া হয়।',
+    counterTarget: 3,
+  },
+  {
+    id: 'family_peace_dua',
+    category: 'morning_evening',
+    categoryBn: 'সকাল ও সন্ধ্যার আজকার',
+    title: 'Dua for Righteous Family, Peace & Guidance',
+    titleBn: 'পরিবারের শান্তি, নেক সন্তান ও তাকওয়ার কল্যাণকর দোয়া',
+    arabic:
+      'رَبَّنَا هَبْ لَنَا مِنْ أَزْوَاجِنَا وَذُرِّيَّاتِنَا قُرَّةَ أَعْيُنٍ وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا',
+    transliterationBn:
+      'রাব্বানা হাবলানা মিন আযওয়াজিনা ওয়া যুররিয়্যাতিনা কুররাতা আ’ইয়ুনিওঁ ওয়াজআলনা লিলমুত্তাক্বীনা ইমামা।',
+    translationBn:
+      'হে আমাদের প্রতিপালক! আমাদের স্ত্রী-স্বামী ও সন্তান-সন্ততিকে আমাদের জন্য চোখ জুড়ানো শান্তির উৎস বানিয়ে দিন এবং আমাদেরকে মুত্তাকীদের জন্য অনুসরণীয় আদর্শ বানিয়ে দিন।',
+    translationEn:
+      'Our Lord, grant us from among our wives and offspring comfort to our eyes and make us an example for the righteous.',
+    reference: 'Surah Al-Furqan: 74',
+    referenceBn: 'সূরা আল-ফুরকান: ৭৪',
+    benefitsBn: 'পারিবারিক কলহ দূর করতে, নেককার জীবনসঙ্গী ও আদর্শ সন্তান লাভে এবং ঘরে প্রশান্তি আনার জন্য অনন্য কুরআনী দোয়া।',
+    counterTarget: 3,
+    tags: ['parents'],
   },
   {
     id: 'yunus_dua',
@@ -70,8 +339,9 @@ export const DUAS_LIST: DuaItem[] = [
     translationEn: 'O Allah, I seek refuge with You from worry and grief, from incapacity and laziness...',
     reference: 'Sahih al-Bukhari: 2893',
     referenceBn: 'সহিহ বুখারি: ২৮৯৩',
-    benefitsBn: 'সকাল-সন্ধ্যা এ দোয়া পাঠে ঋণ পরিশোধ ও মানসিক শান্তি অর্জিত হয়।',
+    benefitsBn: 'সকাল-সন্ধ্যা এ দোয়া পাঠে ঋণ পরিশোধ, দুশ্চিন্তা দূর ও মানসিক শান্তি অর্জিত হয়।',
     counterTarget: 3,
+    tags: ['morning_evening'],
   },
   {
     id: 'parents_dua',
@@ -85,8 +355,9 @@ export const DUAS_LIST: DuaItem[] = [
     translationEn: 'My Lord, have mercy upon them as they brought me up [when I was] small.',
     reference: 'Surah Al-Isra: 24',
     referenceBn: 'সূরা আল-ইসরা: ২৪',
-    benefitsBn: 'সন্তানের এ দোয়া পিতা-মাতার জন্য কবরে সর্বোত্তম উপহার ও মর্যাদার কারণ।',
+    benefitsBn: 'সন্তানের এ দোয়া পিতা-মাতার জন্য কবরে সর্বোত্তম উপহার ও কল্যাণের কারণ।',
     counterTarget: 7,
+    tags: ['morning_evening'],
   },
   {
     id: 'sleep_before',
@@ -177,6 +448,66 @@ export const DUAS_LIST: DuaItem[] = [
     referenceBn: 'সহিহ বুখারি: ৩৩৭০',
     benefitsBn: 'নামাজের তাশাহহুদে পাঠ করা ওয়াজিব/সুন্নতে মুয়াক্কাদা এবং সর্বশ্রেষ্ঠ দুরুদ।',
     counterTarget: 10,
+  },
+  {
+    id: 'iftar_dua',
+    category: 'ramadan_fasting',
+    categoryBn: 'রোজা ও ইফতার',
+    title: 'Iftar Dua (Breaking Fast)',
+    titleBn: 'ইফতারের মাসনূন দোয়া (রোজা ভঙ্গের দোয়া)',
+    arabic: 'ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الأَجْرُ إِنْ شَاءَ اللَّهُ',
+    transliterationBn: 'যাহাবায যামা-উ ওয়াবতাল্লাতিল উরূকু ওয়া সাবাতাল আজরু ইন শা-আল্লাহ।',
+    translationBn: 'পিপাসা দূর হয়েছে, শিরা-উপশিরা সিক্ত হয়েছে এবং ইনশাআল্লাহ সওয়াব নির্ধারিত হয়েছে।',
+    translationEn: 'The thirst has gone, the veins are quenched, and the reward is confirmed, if Allah wills.',
+    reference: 'Sunan Abu Dawud: 2357',
+    referenceBn: 'সুনান আবু দাউদ: ২৩৫৭',
+    benefitsBn: 'ইফতারের সময় এই সহিহ দোয়া পাঠ করা সুন্নত এবং ইফতারের মুহূর্তে রোজাদারের দোয়া কবুল হয়।',
+    counterTarget: 1,
+  },
+  {
+    id: 'fasting_niyyah',
+    category: 'ramadan_fasting',
+    categoryBn: 'রোজা ও ইফতার',
+    title: 'Suhoor & Fasting Intention (Niyyah)',
+    titleBn: 'রোজার নিয়ত ও সেহরির দোয়া',
+    arabic: 'نَوَيْتُ أَنْ أَصُومَ غَدًا مِنْ شَهْرِ رَمَضَانَ الْمُبَارَكِ',
+    transliterationBn: 'নাওয়াইতু আন আসুমা গাদাম মিন শাহরি রামাদ্বানাল মুবারাক।',
+    translationBn: 'আমি পবিত্র রমজান মাসের আগামীকালের রোজা রাখার নিয়ত করলাম।',
+    translationEn: 'I intend to keep the fast tomorrow in the blessed month of Ramadan.',
+    reference: 'Sahih al-Bukhari: 1923 (Suhoor Blessing)',
+    referenceBn: 'সহিহ বুখারি: ১৯২৩, মাসনূন নিয়ত',
+    benefitsBn: 'রোজার মূল নিয়ত হলো অন্তরের দৃঢ় সংকল্প; সেহরি খাওয়াও নিয়তের অন্তর্ভুক্ত এবং এতে অপরিসীম বরকত রয়েছে।',
+    counterTarget: 1,
+  },
+  {
+    id: 'istikharah_dua',
+    category: 'prayer',
+    categoryBn: 'নামাজের পর ও ইবাদত',
+    title: 'Salatul Istikharah Dua (Seeking Guidance)',
+    titleBn: 'সালাতুল ইস্তিখারার দোয়া (কল্যাণ কামনার দোয়া)',
+    arabic: 'اللَّهُمَّ إِنِّي أَسْتَخِيرُكَ بِعِلْمِكَ، وَأَسْتَقْدِرُكَ بِقُدْرَتِكَ، وَأَسْتَأْلُكَ مِنْ فَضْلِكَ الْعَظِيمِ، فَإِنَّكَ تَقْدِرُ وَلَا أَقْدِرُ، وَتَعْلَمُ وَلَا أَعْلَمُ، وَأَنْتَ عَلَّامُ الْغُيُوبِ',
+    transliterationBn: 'আল্লাহুম্মা ইন্নী আসতাখীরুকা বিইলমিকা ওয়া আসতাকদিরুকা বি-কুদরাতিকা ওয়া আসআলুকা মিন ফাদ্বলিকাল আযীম; ফাইন্নাকা তাকদিরু ওয়ালা আকদিরু ওয়া তা’লামু ওয়ালা আ’লামু ওয়া আনতা আল্লামুল গুয়ূব।',
+    translationBn: 'হে আল্লাহ! আমি আপনার জ্ঞানের মাধ্যমে আপনার নিকট কল্যাণ কামনা করছি, আপনার কুদরতের মাধ্যমে শক্তি প্রার্থনা করছি এবং আপনার মহা অনুগ্রহ চাইছি। নিশ্চয়ই আপনি সর্বশক্তিমান, আমি শক্তিহীন; আপনি সব জানেন, আমি জানি না; এবং আপনি অদৃশ্য বিষয়ে পরিজ্ঞাত।',
+    translationEn: 'O Allah, I seek Your guidance by virtue of Your knowledge, and I seek ability by virtue of Your power, and I ask You of Your great bounty. You have power and I have none, You know and I know not, and You are the Knower of the unseen.',
+    reference: 'Sahih al-Bukhari: 1162',
+    referenceBn: 'সহিহ বুখারি: ১১৬২',
+    benefitsBn: 'বিবাহ, চাকরি, ব্যবসা বা যেকোনো গুরুত্বপূর্ণ সিদ্ধান্তের আগে ২ রাকাত নফল ইস্তিখারা নামাজ পড়ে এ দোয়া পাঠ করলে আল্লাহ সর্বোত্তম পথ সহজ করে দেন।',
+    counterTarget: 1,
+  },
+  {
+    id: 'tahajjud_dua',
+    category: 'prayer',
+    categoryBn: 'নামাজের পর ও ইবাদত',
+    title: 'Tahajjud & Night Prayer Dua',
+    titleBn: 'তাহাজ্জুদ ও রাতের ইবাদতের দোয়া',
+    arabic: 'اللَّهُمَّ لَكَ الْحَمْدُ أَنْتَ قَيِّمُ السَّمَاوَاتِ وَالأَرْضِ وَمَنْ فِيهِنَّ، وَلَكَ الْحَمْدُ أَنْتَ نُورُ السَّمَاوَاتِ وَالأَرْضِ وَمَنْ فِيهِنَّ',
+    transliterationBn: 'আল্লাহুম্মা লাকাল হামদু আনতা ক্বাইয়্যিমুস সামাওয়াতি ওয়াল আরদ্বি ওয়া মান ফীহিন্না, ওয়া লাকাল হামদু আনতা নূরুস সামাওয়াতি ওয়াল আরদ্বি ওয়া মান ফীহিন্না।',
+    translationBn: 'হে আল্লাহ! সমস্ত প্রশংসা আপনারই জন্য, আপনি আসমানসমূহ ও জমিন এবং এদের মধ্যকার সকল কিছুর ধারক ও পরিচালনাকারী; আর সমস্ত প্রশংসা আপনারই জন্য, আপনি আসমানসমূহ ও জমিনের নূর।',
+    translationEn: 'O Allah, all praise is due to You; You are the Sustainer of the heavens and the earth and all that is in them, and You are the Light of the heavens and the earth.',
+    reference: 'Sahih al-Bukhari: 1120',
+    referenceBn: 'সহিহ বুখারি: ১১২০',
+    benefitsBn: 'নবী করীম (সা.) রাতের শেষ প্রহরে তাহাজ্জুদ নামাজের শুরুতে এই মহান হামদ ও দোয়া পাঠ করতেন। শেষ রাতে তাহাজ্জুদের সময় দোয়া কবুল হয়।',
+    counterTarget: 1,
   },
 ];
 

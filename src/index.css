@@ -4,6 +4,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  --breakpoint-xs: 22.5rem;
   --color-primary-teal: #0F5F62;
   --color-deep-teal: #083B40;
   --color-pearl-accent: #B9E2DD;
@@ -16,19 +17,35 @@
   --color-dark-border: #13545A;
 }
 
-/* Official King Fahd Glorious Quran Printing Complex (KFGQPC) Uthmanic Script Fonts */
+/* Authentic Local Noorani / Indo-Pak & Uthmanic Quran Fonts */
 @font-face {
-  font-family: 'UthmanicHafs';
-  src: url('https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/fonts/kfgqpc_uthmanic_script_hafs_regular.woff2') format('woff2'),
-       url('https://verses.quran.com/fonts/uthmanic_hafs.woff2') format('woff2');
+  font-family: 'IndoPakNastaleeq';
+  src: url('/fonts/indopak-nastaleeq.woff2') format('woff2');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'KFGQPC Uthman Taha Naskh';
-  src: url('https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/fonts/kfgqpc_uthman_taha_naskh_regular.woff2') format('woff2');
+  font-family: 'AlQalamMajeed';
+  src: url('/fonts/alqalam-majeed.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noorehidayat';
+  src: url('/fonts/noorehidayat.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'UthmanicHafs';
+  src: url('/fonts/uthmanic-hafs.woff2') format('woff2'),
+       url('https://verses.quran.com/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2') format('woff2');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -38,7 +55,7 @@
   :root, :host {
     --font-sans: 'Plus Jakarta Sans', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-heading: 'Playfair Display', 'Hind Siliguri', serif;
-    --font-arabic: 'Noto Naskh Arabic', 'Scheherazade New', 'Amiri', 'Segoe UI', sans-serif;
+    --font-arabic: 'IndoPakNastaleeq', 'AlQalamMajeed', 'Scheherazade New', 'Amiri Quran', serif;
 
     /* --- Core Palette (Light Mode Tokens) --- */
     --theme-primary: #0F5F62;
@@ -201,41 +218,59 @@
   background: rgba(185, 226, 221, 0.5);
 }
 
-/* Base Quran Font - Crystal Clear Jobor (Fatha), Jer (Kasra), and Pesh (Damma) */
+/* Base Quran Font - Authentic Noorani / Indo-Pak Clarity for Jobor, Jer, Pesh, Dui Pesh & Jazm */
 .font-uthmani,
 .font-quran {
-  font-family: 'Noto Naskh Arabic', 'Scheherazade New', 'Amiri', 'Segoe UI', serif;
-  letter-spacing: 0.02em;
-  line-height: 2.2;
+  font-family: 'IndoPakNastaleeq', 'AlQalamMajeed', 'Scheherazade New', 'Amiri Quran', serif;
+  letter-spacing: 0;
+  line-height: 2.35;
   font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
   font-variant-ligatures: contextual common-ligatures;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 
 .font-arabic {
-  font-family: 'Noto Naskh Arabic', 'Scheherazade New', 'Amiri', 'Segoe UI', sans-serif;
-  letter-spacing: 0.02em;
-  line-height: 2.1;
+  font-family: 'IndoPakNastaleeq', 'AlQalamMajeed', 'Scheherazade New', 'Amiri Quran', serif;
+  letter-spacing: 0;
+  line-height: 2.25;
   font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
   font-variant-ligatures: contextual common-ligatures;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 
 /* User Selectable Arabic Fonts */
+.font-arabic-indopak-nastaleeq {
+  font-family: 'IndoPakNastaleeq', 'AlQalamMajeed', 'Scheherazade New', serif !important;
+  font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
+}
+
+.font-arabic-alqalam-majeed {
+  font-family: 'AlQalamMajeed', 'IndoPakNastaleeq', 'Scheherazade New', serif !important;
+  font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
+}
+
+.font-arabic-noorehidayat {
+  font-family: 'Noorehidayat', 'IndoPakNastaleeq', 'Scheherazade New', serif !important;
+  font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
+}
+
+.font-arabic-uthmanic-hafs {
+  font-family: 'UthmanicHafs', 'Amiri Quran', 'Scheherazade New', serif !important;
+  font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
+}
+
 .font-arabic-noto-naskh {
   font-family: 'Noto Naskh Arabic', 'Scheherazade New', sans-serif !important;
   font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
 }
 
 .font-arabic-scheherazade {
-  font-family: 'Scheherazade New', 'Noto Naskh Arabic', serif !important;
+  font-family: 'Scheherazade New', 'AlQalamMajeed', serif !important;
   font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
 }
 
 .font-arabic-amiri-quran {
-  font-family: 'Amiri Quran', 'Amiri', serif !important;
+  font-family: 'Amiri Quran', 'UthmanicHafs', 'Amiri', serif !important;
   font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
 }
 
@@ -250,7 +285,7 @@
 }
 
 .font-arabic-noto-nastaliq {
-  font-family: 'Noto Nastaliq Urdu', 'Urdu Typesetting', 'Jameel Noori Nastaleeq', serif !important;
+  font-family: 'Noto Nastaliq Urdu', 'IndoPakNastaleeq', serif !important;
   font-feature-settings: "calt", "ccmp", "liga", "locl", "mark", "mkmk";
   line-height: 2.8 !important;
 }
@@ -259,32 +294,26 @@
   font-family: 'Hind Siliguri', sans-serif;
 }
 
-/* Accessible Quran Tajweed Palette (High readability on cream & dark paper) */
+/* Accessible Quran Tajweed Palette (Color-only without breaking Arabic ligature shaping or Sukun/Jazm marks) */
 .tajweed-ghunnah {
   color: #C5221F; /* Red: Ghunnah */
-  font-weight: 600;
 }
 .tajweed-qalqalah {
   color: #1565C0; /* Blue: Qalqalah */
-  font-weight: 700;
 }
 .tajweed-idgham {
   color: #1B7340; /* Green: Idgham */
-  font-weight: 600;
 }
 .tajweed-ikhfa {
   color: #D9530F; /* Orange: Ikhfa */
-  font-weight: 600;
 }
 .tajweed-madd {
   color: #7B1FA2; /* Purple: Madd */
-  font-weight: 700;
 }
 .tajweed-silent,
 .tajweed-waqf,
 .tajweed-iqlab {
   color: #70757A; /* Gray: Silent letters / Waqf */
-  font-weight: 500;
 }
 
 .dark .tajweed-ghunnah { color: #EF5350; }
@@ -296,25 +325,19 @@
 .dark .tajweed-waqf,
 .dark .tajweed-iqlab { color: #9E9E9E; }
 
-/* Quran.com Standard Tajweed Styling - Zero Underlines, Pure Clear Text */
-.tajweed-colorblind .tajweed-ghunnah {
-  font-weight: 700;
-}
-.tajweed-colorblind .tajweed-qalqalah {
-  font-weight: 700;
-}
-.tajweed-colorblind .tajweed-idgham {
-  font-weight: 600;
-}
-.tajweed-colorblind .tajweed-ikhfa {
-  font-weight: 600;
-}
-.tajweed-colorblind .tajweed-madd {
-  font-weight: 700;
-}
+/* Colorblind Accessibility Mode - zero underlines, zero dots, and zero background highlights/stains */
+.tajweed-colorblind .tajweed-ghunnah,
+.tajweed-colorblind .tajweed-qalqalah,
+.tajweed-colorblind .tajweed-idgham,
+.tajweed-colorblind .tajweed-ikhfa,
+.tajweed-colorblind .tajweed-madd,
 .tajweed-colorblind .tajweed-silent,
-.tajweed-colorblind .tajweed-waqf {
-  opacity: 0.65;
+.tajweed-colorblind .tajweed-waqf,
+.tajweed-colorblind .tajweed-iqlab {
+  text-decoration: none !important;
+  background-color: transparent !important;
+  border: none !important;
+  opacity: 1 !important;
 }
 
 /* Subtle Islamic Geometric Pattern Background */
@@ -605,13 +628,13 @@ html[data-color-theme] .hover\:bg-\[\#083B40\]:hover {
   background-color: var(--theme-dark) !important;
 }
 
-html[data-color-theme] .text-\[\#21409A\],
-html[data-color-theme] .text-\[\#0F5F62\] {
+html:not(.dark)[data-color-theme] .text-\[\#21409A\],
+html:not(.dark)[data-color-theme] .text-\[\#0F5F62\] {
   color: var(--theme-primary) !important;
 }
 
-html[data-color-theme] .text-\[\#10235A\],
-html[data-color-theme] .text-\[\#083B40\] {
+html:not(.dark)[data-color-theme] .text-\[\#10235A\],
+html:not(.dark)[data-color-theme] .text-\[\#083B40\] {
   color: var(--theme-dark) !important;
 }
 
@@ -625,13 +648,13 @@ html[data-color-theme] .border-t-\[\#0F5F62\] {
   border-top-color: var(--theme-primary) !important;
 }
 
-html[data-color-theme] .bg-\[\#F8E8ED\],
-html[data-color-theme] .bg-\[\#F3FAF9\] {
+html:not(.dark)[data-color-theme] .bg-\[\#F8E8ED\],
+html:not(.dark)[data-color-theme] .bg-\[\#F3FAF9\] {
   background-color: var(--theme-pale) !important;
 }
 
-html[data-color-theme] .border-\[\#E7D9DE\],
-html[data-color-theme] .border-\[\#D7E9E7\] {
+html:not(.dark)[data-color-theme] .border-\[\#E7D9DE\],
+html:not(.dark)[data-color-theme] .border-\[\#D7E9E7\] {
   border-color: var(--theme-border) !important;
 }
 
@@ -640,12 +663,17 @@ html[data-color-theme] .ring-\[\#0F5F62\] {
   --tw-ring-color: var(--theme-primary) !important;
 }
 
+html.dark[data-color-theme] .text-\[\#E9B7C3\],
+html.dark[data-color-theme] .text-\[\#B9E2DD\],
+html.dark[data-color-theme] .text-\[\#2DD4BF\],
+html.dark[data-color-theme] .text-\[\#21409A\],
+html.dark[data-color-theme] .text-\[\#0F5F62\],
 html[data-color-theme] .dark .text-\[\#E9B7C3\],
 html[data-color-theme] .dark .text-\[\#B9E2DD\],
 html[data-color-theme] .dark .text-\[\#2DD4BF\],
 html[data-color-theme] .dark .text-\[\#21409A\],
 html[data-color-theme] .dark .text-\[\#0F5F62\] {
-  color: var(--theme-accent) !important;
+  color: var(--theme-dark) !important;
 }
 
 /* 1. Rose Quartz (রোজ কোয়ার্টজ) */

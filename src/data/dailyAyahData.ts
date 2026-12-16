@@ -1,3 +1,8 @@
+import { DAILY_AYAHS_EXTRA_PART_1 } from './dailyAyahExtraPart1';
+import { DAILY_AYAHS_EXTRA_PART_2 } from './dailyAyahExtraPart2';
+import { DAILY_AYAHS_EXTRA_PART_3 } from './dailyAyahExtraPart3';
+import { DAILY_AYAHS_EXTRA_PART_4 } from './dailyAyahExtraPart4';
+
 export interface DailyAyahItem {
   id: string;
   surahNumber: number;
@@ -14,7 +19,7 @@ export interface DailyAyahItem {
   themeEn?: string;
 }
 
-export const DAILY_AYAHS_LIST: DailyAyahItem[] = [
+const CORE_DAILY_AYAHS: DailyAyahItem[] = [
   {
     id: 'ayah_2_152',
     surahNumber: 2,
@@ -420,4 +425,12 @@ export const DAILY_AYAHS_LIST: DailyAyahItem[] = [
     themeBn: 'দোয়া ইবাদতের মূল',
     themeEn: 'Call Upon Allah',
   },
+];
+
+export const DAILY_AYAHS_LIST: DailyAyahItem[] = [
+  ...CORE_DAILY_AYAHS,
+  ...DAILY_AYAHS_EXTRA_PART_1,
+  ...DAILY_AYAHS_EXTRA_PART_2,
+  ...DAILY_AYAHS_EXTRA_PART_3,
+  ...DAILY_AYAHS_EXTRA_PART_4,
 ];

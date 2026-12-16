@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AppLanguage } from '../types';
 import { DAILY_AYAHS_LIST, DailyAyahItem } from '../data/dailyAyahData';
+import { normalizeQuranArabic } from '../data/quranData';
 import {
   triggerHaptic,
   speakArabic,
@@ -21,7 +22,9 @@ import {
   Sparkles,
   Bookmark,
   Languages,
+  Image as ImageIcon,
 } from 'lucide-react';
+import { AyahCardModal } from './AyahCardModal';
 
 interface DailyAyahWidgetProps {
   language: AppLanguage;
@@ -49,6 +52,7 @@ export const DailyAyahWidget: React.FC<DailyAyahWidgetProps> = ({
   const [showTransliteration, setShowTransliteration] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [isRotating, setIsRotating] = useState<boolean>(false);
+  const [showImageCardModal, setShowImageCardModal] = useState<boolean>(false);
 
   // Audio state: 'idle' | 'tilawat' (Arabic recitation) | 'ortho' (translation speech)
   const [audioState, setAudioState] = useState<'idle' | 'tilawat' | 'ortho'>('idle');
@@ -174,7 +178,7 @@ export const DailyAyahWidget: React.FC<DailyAyahWidgetProps> = ({
       ? `সূরা ${currentAyah.surahNameBn}, আয়াত ${toBn(currentAyah.ayahNumber)}`
       : `Surah ${currentAyah.surahNameEn || currentAyah.surahNumber}, Ayah ${currentAyah.ayahNumber}`;
 
-    const textToCopy = `${currentAyah.textArabic}\n\n"${isBn ? currentAyah.translationBn : (currentAyah.translationEn || currentAyah.translationBn)}"\n\n— ${surahRef}\n[নূর কুরআন • Noor Quran]`;
+    const textToCopy = `${currentAyah.textArabic}\n\n"${isBn ? currentAyah.translationBn : (currentAyah.translationEn || currentAyah.translationBn)}"\n\n— ${surahRef}\n[Deen Day]`;
 
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -246,66 +250,78 @@ export const DailyAyahWidget: React.FC<DailyAyahWidgetProps> = ({
       />
 
       {/* 1. Header with Title, Theme Badge & Quick Action Buttons */}
-      <div className="flex items-center justify-between border-b border-[#E7D9DE] dark:border-[#1C2D5A] pb-3 gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="relative w-10 h-10 rounded-2xl bg-linear-to-br from-[#21409A]/15 via-[#21409A]/10 to-[#10235A]/15 dark:from-[#21409A]/30 dark:to-[#10235A]/20 text-[#21409A] dark:text-[#E9B7C3] flex items-center justify-center shrink-0 border border-[#21409A]/20 shadow-2xs overflow-hidden">
-            <motion.span
-              animate={{
-                scale: [1, 1.45, 1.7],
-                opacity: [0.35, 0.15, 0],
-              }}
-              transition={{
-                duration: 2.4,
-                repeat: Infinity,
-                ease: 'easeOut',
-              }}
-              className="absolute inset-0 rounded-2xl bg-[#21409A] dark:bg-[#E9B7C3] pointer-events-none"
-            />
-            <BookOpen className="w-5 h-5 stroke-[2.2] relative z-10" />
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h3 className="text-sm sm:text-base font-extrabold text-[#1F2937] dark:text-white leading-tight">
-                {isBn ? 'আজকের আয়াত' : 'Daily Ayah'}
-              </h3>
-              {currentAyah.themeBn && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F8E8ED] dark:bg-[#10235A] text-[#10235A] dark:text-[#E9B7C3] border border-[#E7D9DE] dark:border-[#24386E]">
-                  <Sparkles className="w-2.5 h-2.5 text-[#21409A] dark:text-[#E9B7C3]" />
-                  <span>{isBn ? currentAyah.themeBn : (currentAyah.themeEn || currentAyah.themeBn)}</span>
-                </span>
-              )}
+      <div className="flex flex-col gap-2.5 border-b border-[#E7D9DE] dark:border-[#1C2D5A] pb-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[190px]">
+            <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-linear-to-br from-[#21409A]/15 via-[#21409A]/10 to-[#10235A]/15 dark:from-[#21409A]/30 dark:to-[#10235A]/20 text-[#21409A] dark:text-[#E9B7C3] flex items-center justify-center shrink-0 border border-[#21409A]/20 shadow-2xs overflow-hidden">
+              <motion.span
+                animate={{
+                  scale: [1, 1.45, 1.7],
+                  opacity: [0.35, 0.15, 0],
+                }}
+                transition={{
+                  duration: 2.4,
+                  repeat: Infinity,
+                  ease: 'easeOut',
+                }}
+                className="absolute inset-0 rounded-2xl bg-[#21409A] dark:bg-[#E9B7C3] pointer-events-none"
+              />
+              <BookOpen className="w-4.5 h-4.5 sm:w-5 sm:h-5 stroke-[2.2] relative z-10" />
             </div>
-            <p className="text-xs text-[#6B7280] dark:text-slate-400 truncate mt-0.5">
-              {isBn
-                ? `সূরা ${currentAyah.surahNameBn} (${currentAyah.surahNameEn}) · আয়াত ${toBn(currentAyah.ayahNumber)}`
-                : `Surah ${currentAyah.surahNameEn || currentAyah.surahNumber} · Ayah ${currentAyah.ayahNumber}`}
-            </p>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="text-sm sm:text-base font-extrabold text-[#1F2937] dark:text-white leading-tight whitespace-nowrap">
+                  {isBn ? 'আজকের আয়াত' : 'Daily Ayah'}
+                </h3>
+                {currentAyah.themeBn && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F8E8ED] dark:bg-[#10235A] text-[#10235A] dark:text-[#E9B7C3] border border-[#E7D9DE] dark:border-[#24386E] max-w-[160px] sm:max-w-full truncate">
+                    <Sparkles className="w-2.5 h-2.5 text-[#21409A] dark:text-[#E9B7C3] shrink-0" />
+                    <span className="truncate">{isBn ? currentAyah.themeBn : (currentAyah.themeEn || currentAyah.themeBn)}</span>
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] sm:text-xs text-[#6B7280] dark:text-slate-400 truncate mt-0.5">
+                {isBn
+                  ? `সূরা ${currentAyah.surahNameBn} (${currentAyah.surahNameEn}) · আয়াত ${toBn(currentAyah.ayahNumber)}`
+                  : `Surah ${currentAyah.surahNameEn || currentAyah.surahNumber} · Ayah ${currentAyah.ayahNumber}`}
+              </p>
+            </div>
           </div>
-        </div>
 
-        {/* Action Controls: Shuffle & Share */}
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={handleRandomizeAyah}
-            className="flex items-center gap-1 text-xs font-semibold text-[#21409A] dark:text-[#E9B7C3] hover:text-[#10235A] dark:hover:text-white bg-[#F8E8ED] dark:bg-[#1C2D5A] hover:bg-[#E9B7C3]/50 dark:hover:bg-[#24386E] px-2.5 py-1.5 rounded-xl border border-[#E7D9DE] dark:border-[#24386E] transition-colors cursor-pointer active:scale-95"
-            title={isBn ? 'অন্য একটি আয়াত দেখুন' : 'View another randomly selected Ayah'}
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${isRotating ? 'animate-spin' : ''}`} />
-            <span className="hidden xs:inline text-[11px]">
-              {isBn ? 'অন্য আয়াত' : 'New Ayah'}
-            </span>
-          </button>
+          {/* Action Controls: Shuffle, Image Card & Share */}
+          <div className="flex items-center gap-1 shrink-0 ml-auto">
+            <button
+              type="button"
+              onClick={handleRandomizeAyah}
+              className="flex items-center gap-1 text-[11px] font-bold text-[#21409A] dark:text-[#E9B7C3] hover:text-[#10235A] dark:hover:text-white bg-[#F8E8ED] dark:bg-[#1C2D5A] hover:bg-[#E9B7C3]/50 dark:hover:bg-[#24386E] px-2.5 py-1.5 rounded-xl border border-[#E7D9DE] dark:border-[#24386E] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+              title={isBn ? 'অন্য একটি আয়াত দেখুন' : 'View another randomly selected Ayah'}
+            >
+              <RotateCw className={`w-3.5 h-3.5 shrink-0 ${isRotating ? 'animate-spin' : ''}`} />
+              <span>{isBn ? 'নতুন আয়াত' : 'New Ayah'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleShareAyah}
-            className="p-1.5 rounded-xl text-[#6B7280] dark:text-slate-300 hover:text-[#21409A] dark:hover:text-[#E9B7C3] hover:bg-[#F8E8ED] dark:hover:bg-[#1C2D5A] border border-transparent hover:border-[#E7D9DE] dark:hover:border-[#24386E] transition-colors cursor-pointer active:scale-95"
-            title={isBn ? 'আয়াতটি শেয়ার করুন' : 'Share Ayah'}
-          >
-            <Share2 className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setShowImageCardModal(true);
+              }}
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-[#6B7280] dark:text-slate-300 hover:text-[#21409A] dark:hover:text-[#E9B7C3] hover:bg-[#F8E8ED] dark:hover:bg-[#1C2D5A] border border-transparent hover:border-[#E7D9DE] dark:hover:border-[#24386E] transition-colors cursor-pointer active:scale-95 shrink-0"
+              title={isBn ? 'আয়াত ছবি কার্ড বানান' : 'Create Ayah Image Card'}
+            >
+              <ImageIcon className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareAyah}
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-[#6B7280] dark:text-slate-300 hover:text-[#21409A] dark:hover:text-[#E9B7C3] hover:bg-[#F8E8ED] dark:hover:bg-[#1C2D5A] border border-transparent hover:border-[#E7D9DE] dark:hover:border-[#24386E] transition-colors cursor-pointer active:scale-95 shrink-0"
+              title={isBn ? 'আয়াতটি শেয়ার করুন' : 'Share Ayah'}
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -320,7 +336,7 @@ export const DailyAyahWidget: React.FC<DailyAyahWidgetProps> = ({
           className="font-uthmani text-xl sm:text-2xl leading-loose text-center text-[#10235A] dark:text-white font-bold select-text px-1"
           dir="rtl"
         >
-          {currentAyah.textArabic}
+          {normalizeQuranArabic(currentAyah.textArabic)}
         </p>
       </motion.div>
 
@@ -466,6 +482,20 @@ export const DailyAyahWidget: React.FC<DailyAyahWidgetProps> = ({
           <ExternalLink className="w-3.5 h-3.5" />
         </button>
       </div>
+      <AyahCardModal
+        isOpen={showImageCardModal}
+        onClose={() => setShowImageCardModal(false)}
+        payload={{
+          surahNumber: currentAyah.surahNumber,
+          surahNameBn: currentAyah.surahNameBn,
+          surahNameEn: currentAyah.surahNameEn || String(currentAyah.surahNumber),
+          ayahNumber: currentAyah.ayahNumber,
+          textArabic: normalizeQuranArabic(currentAyah.textArabic),
+          translationBn: currentAyah.translationBn,
+          translationEn: currentAyah.translationEn,
+        }}
+        language={language}
+      />
     </motion.section>
   );
 };

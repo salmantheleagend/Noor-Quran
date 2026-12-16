@@ -70,7 +70,12 @@ export const SurahNavigationSheet: React.FC<SurahNavigationSheetProps> = ({
 
     if (!searchQuery.trim()) return list;
 
-    const q = searchQuery.toLowerCase().trim();
+    const q = searchQuery
+      .toLowerCase()
+      .replace(/[\u09E6-\u09EF]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+      .replace(/^(surah|sura|সূরা|সুরা)\s+/i, '')
+      .trim();
+    const compactQ = q.replace(/[\s\-_.'’`]+/g, '');
     // Normalize Arabic search query (remove tashkeel for fuzzy match)
     const normalizedArabicQuery = q
       .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
@@ -78,20 +83,43 @@ export const SurahNavigationSheet: React.FC<SurahNavigationSheetProps> = ({
       .replace(/ة/g, 'ه')
       .replace(/ي/g, 'ى');
 
+    const SURAH_SHEET_ALIASES: Record<number, string> = {
+      1: 'fatiha fatihah alhamdu ফাতিহা ফাতেহা',
+      2: 'baqarah baqara bakara kursi বাকারা বাকারাহ কুরসি',
+      3: 'ali imran imran ইমরান',
+      18: 'kahf kahaf cave jumuah কাহফ কাহাফ',
+      36: 'yaseen yasin yasin ইয়াসিন ইয়াসীন ইয়াছিন',
+      55: 'rahman rahmaan রহমান রাহমান',
+      56: 'waqiah waqiya waqia ওয়াকিয়া ওয়াকিয়াহ',
+      67: 'mulk মুলক',
+      78: 'naba amma নাবা আম্মা আমপারা',
+      112: 'ikhlas ekhlas ইখলাস এখলাস',
+      113: 'falaq ফালাক ফালাক্ব',
+      114: 'nas naas নাস',
+    };
+
     return list.filter((s) => {
       // 1. Direct number match (e.g. "2" or "০২")
       if (s.number.toString() === q || toBengaliNumber(s.number) === q) return true;
 
-      // 2. English name match (e.g. "Baqarah", "Kahf", "Yasin")
-      if (s.nameEnglish.toLowerCase().includes(q)) return true;
+      // 2. English name & compact match (e.g. "Baqarah", "Kahf", "Ya-Sin" matches "yasin"/"yaseen")
+      const enLower = s.nameEnglish.toLowerCase();
+      const enCompact = enLower.replace(/[\s\-_.'’`]+/g, '');
+      if (enLower.includes(q) || (compactQ.length >= 2 && enCompact.includes(compactQ))) return true;
 
-      // 3. English translation match (e.g. "The Cow", "The Cave")
+      // 3. Alias match
+      const alias = SURAH_SHEET_ALIASES[s.number];
+      if (alias && (alias.includes(q) || (compactQ.length >= 2 && alias.replace(/\s+/g, '').includes(compactQ)))) {
+        return true;
+      }
+
+      // 4. English translation match (e.g. "The Cow", "The Cave")
       if (s.englishTranslation.toLowerCase().includes(q)) return true;
 
-      // 4. Bengali name match (e.g. "বাকারা", "কাহফ")
+      // 5. Bengali name match (e.g. "বাকারা", "কাহফ")
       if (s.nameBangla.toLowerCase().includes(q)) return true;
 
-      // 5. Arabic name match (normalized + raw)
+      // 6. Arabic name match (normalized + raw)
       const rawAr = s.nameArabic;
       const normalizedAr = rawAr
         .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
@@ -109,7 +137,7 @@ export const SurahNavigationSheet: React.FC<SurahNavigationSheetProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div

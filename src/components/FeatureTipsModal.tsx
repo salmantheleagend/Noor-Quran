@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AppLanguage } from '../types';
 import { triggerHaptic } from '../utils/audioPlayer';
+import { AppLogo } from './AppLogo';
 import { toBengaliNumber } from '../utils/quranPageManager';
 
 interface FeatureTipsModalProps {
@@ -178,12 +179,10 @@ export const FeatureTipsModal: React.FC<FeatureTipsModalProps> = ({
         {/* Top Header Bar with Logo, Step Badge & Skip Button */}
         <div className="px-4 py-3 sm:px-5 sm:py-3.5 border-b border-[#E7D9DE]/80 dark:border-[#22353B] flex items-center justify-between gap-2 bg-[#F3FAF9]/80 dark:bg-[#142023]/80">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#083B40] dark:bg-[#18282D] text-white flex items-center justify-center font-arabic font-bold text-base shadow-xs ring-1 ring-[#2DD4BF]/30 shrink-0">
-              ن
-            </div>
+            <AppLogo size={32} className="shadow-2xs" />
             <div className="min-w-0">
               <span className="font-bold text-xs sm:text-sm text-[#083B40] dark:text-white block leading-tight truncate">
-                Noor Quran
+                Deen Day
               </span>
               <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">
                 {language === 'bn'

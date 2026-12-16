@@ -1,6 +1,6 @@
 import { LocationInfo } from '../types';
 
-export const BD_DISTRICTS: LocationInfo[] = [
+const RAW_BD_DISTRICTS: LocationInfo[] = [
   { name: 'Dhaka', nameBn: 'ঢাকা', nameAr: 'دكا', lat: 23.8103, lng: 90.4125, country: 'Bangladesh' },
   { name: 'Chittagong', nameBn: 'চট্টগ্রাম', nameAr: 'شيتاغونغ', lat: 22.3569, lng: 91.7832, country: 'Bangladesh' },
   { name: 'Sylhet', nameBn: 'সিলেট', nameAr: 'سلهت', lat: 24.8949, lng: 91.8687, country: 'Bangladesh' },
@@ -64,17 +64,36 @@ export const BD_DISTRICTS: LocationInfo[] = [
   { name: 'Rajbari', nameBn: 'রাজবাড়ী', nameAr: 'راج باري', lat: 23.7574, lng: 89.6445, country: 'Bangladesh' },
 ];
 
+export const BD_DISTRICTS: LocationInfo[] = RAW_BD_DISTRICTS.map((d) => ({
+  ...d,
+  countryCode: 'BD',
+  timezone: 'Asia/Dhaka',
+  utcOffsetMinutes: 360,
+}));
+
 export const GLOBAL_CITIES: LocationInfo[] = [
-  { name: 'Makkah', nameBn: 'মক্কা মুকাররমা', nameAr: 'مكة المكرمة', lat: 21.4225, lng: 39.8262, country: 'Saudi Arabia' },
-  { name: 'Madinah', nameBn: 'মদিনা মুনাওয়ারা', nameAr: 'المدينة المنورة', lat: 24.5247, lng: 39.5692, country: 'Saudi Arabia' },
-  { name: 'Riyadh', nameBn: 'রিয়াদ', nameAr: 'الرياض', lat: 24.7136, lng: 46.6753, country: 'Saudi Arabia' },
-  { name: 'Dubai', nameBn: 'দুবাই', nameAr: 'دبي', lat: 25.2048, lng: 55.2708, country: 'UAE' },
-  { name: 'Kolkata', nameBn: 'কলকাতা', nameAr: 'كولكاتا', lat: 22.5726, lng: 88.3639, country: 'India' },
-  { name: 'London', nameBn: 'লন্ডন', nameAr: 'لندن', lat: 51.5074, lng: -0.1278, country: 'UK' },
-  { name: 'New York', nameBn: 'নিউ ইয়র্ক', nameAr: 'نيويورك', lat: 40.7128, lng: -74.0060, country: 'USA' },
-  { name: 'Kuala Lumpur', nameBn: 'কুয়ালালামপুর', nameAr: 'كوالالمبور', lat: 3.1390, lng: 101.6869, country: 'Malaysia' },
-  { name: 'Toronto', nameBn: 'টরন্টো', nameAr: 'تورونتو', lat: 43.6532, lng: -79.3832, country: 'Canada' },
-  { name: 'Sydney', nameBn: 'সিডনি', nameAr: 'سيدني', lat: -33.8688, lng: 151.2093, country: 'Australia' },
+  { name: 'Makkah', nameBn: 'মক্কা মুকাররমা', nameAr: 'مكة المكرمة', lat: 21.4225, lng: 39.8262, country: 'Saudi Arabia', countryCode: 'SA', timezone: 'Asia/Riyadh', utcOffsetMinutes: 180 },
+  { name: 'Madinah', nameBn: 'মদিনা মুনাওয়ারা', nameAr: 'المدينة المنورة', lat: 24.5247, lng: 39.5692, country: 'Saudi Arabia', countryCode: 'SA', timezone: 'Asia/Riyadh', utcOffsetMinutes: 180 },
+  { name: 'Riyadh', nameBn: 'রিয়াদ', nameAr: 'الرياض', lat: 24.7136, lng: 46.6753, country: 'Saudi Arabia', countryCode: 'SA', timezone: 'Asia/Riyadh', utcOffsetMinutes: 180 },
+  { name: 'Dubai', nameBn: 'দুবাই', nameAr: 'دبي', lat: 25.2048, lng: 55.2708, country: 'UAE', countryCode: 'AE', timezone: 'Asia/Dubai', utcOffsetMinutes: 240 },
+  { name: 'Doha', nameBn: 'দোহা', nameAr: 'الدوحة', lat: 25.2854, lng: 51.5310, country: 'Qatar', countryCode: 'QA', timezone: 'Asia/Qatar', utcOffsetMinutes: 180 },
+  { name: 'Kolkata', nameBn: 'কলকাতা', nameAr: 'كولكاتا', lat: 22.5726, lng: 88.3639, country: 'India', countryCode: 'IN', timezone: 'Asia/Kolkata', utcOffsetMinutes: 330 },
+  { name: 'New Delhi', nameBn: 'নয়াদিল্লি', nameAr: 'نيودلهي', lat: 28.6139, lng: 77.2090, country: 'India', countryCode: 'IN', timezone: 'Asia/Kolkata', utcOffsetMinutes: 330 },
+  { name: 'Karachi', nameBn: 'করাচি', nameAr: 'كراتشي', lat: 24.8607, lng: 67.0011, country: 'Pakistan', countryCode: 'PK', timezone: 'Asia/Karachi', utcOffsetMinutes: 300 },
+  { name: 'London', nameBn: 'লন্ডন', nameAr: 'لندن', lat: 51.5074, lng: -0.1278, country: 'United Kingdom', countryCode: 'GB', timezone: 'Europe/London', utcOffsetMinutes: 0 },
+  { name: 'Paris', nameBn: 'প্যারিস', nameAr: 'باريس', lat: 48.8566, lng: 2.3522, country: 'France', countryCode: 'FR', timezone: 'Europe/Paris', utcOffsetMinutes: 60 },
+  { name: 'Berlin', nameBn: 'বার্লিন', nameAr: 'برلين', lat: 52.5200, lng: 13.4050, country: 'Germany', countryCode: 'DE', timezone: 'Europe/Berlin', utcOffsetMinutes: 60 },
+  { name: 'Istanbul', nameBn: 'ইস্তাম্বুল', nameAr: 'إسطنبول', lat: 41.0082, lng: 28.9784, country: 'Turkey', countryCode: 'TR', timezone: 'Europe/Istanbul', utcOffsetMinutes: 180 },
+  { name: 'Cairo', nameBn: 'কায়রো', nameAr: 'القاهرة', lat: 30.0444, lng: 31.2357, country: 'Egypt', countryCode: 'EG', timezone: 'Africa/Cairo', utcOffsetMinutes: 120 },
+  { name: 'New York', nameBn: 'নিউ ইয়র্ক', nameAr: 'نيويورك', lat: 40.7128, lng: -74.0060, country: 'USA', countryCode: 'US', timezone: 'America/New_York', utcOffsetMinutes: -300 },
+  { name: 'Toronto', nameBn: 'টরন্টো', nameAr: 'تورونتو', lat: 43.6532, lng: -79.3832, country: 'Canada', countryCode: 'CA', timezone: 'America/Toronto', utcOffsetMinutes: -300 },
+  { name: 'Kuala Lumpur', nameBn: 'কুয়ালালামপুর', nameAr: 'كوالالمبور', lat: 3.1390, lng: 101.6869, country: 'Malaysia', countryCode: 'MY', timezone: 'Asia/Kuala_Lumpur', utcOffsetMinutes: 480 },
+  { name: 'Singapore', nameBn: 'সিঙ্গাপুর', nameAr: 'سنغافورة', lat: 1.3521, lng: 103.8198, country: 'Singapore', countryCode: 'SG', timezone: 'Asia/Singapore', utcOffsetMinutes: 480 },
+  { name: 'Jakarta', nameBn: 'জাকার্তা', nameAr: 'جاكرتا', lat: -6.2088, lng: 106.8456, country: 'Indonesia', countryCode: 'ID', timezone: 'Asia/Jakarta', utcOffsetMinutes: 420 },
+  { name: 'Sydney', nameBn: 'সিডনি', nameAr: 'سيدني', lat: -33.8688, lng: 151.2093, country: 'Australia', countryCode: 'AU', timezone: 'Australia/Sydney', utcOffsetMinutes: 600 },
+  { name: 'Tokyo', nameBn: 'টোকিও', nameAr: 'طوكيو', lat: 35.6762, lng: 139.6503, country: 'Japan', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffsetMinutes: 540 },
 ];
+
+export const ALL_PRESET_LOCATIONS: LocationInfo[] = [...BD_DISTRICTS, ...GLOBAL_CITIES];
 
 export const DEFAULT_LOCATION: LocationInfo = BD_DISTRICTS[0]; // Dhaka

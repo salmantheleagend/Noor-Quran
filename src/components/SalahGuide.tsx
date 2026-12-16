@@ -19,6 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import { triggerHaptic } from '../utils/audioPlayer';
+import { normalizeQuranArabic } from '../data/quranData';
 
 interface SalahGuideProps {
   language: AppLanguage;
@@ -219,7 +220,7 @@ export const SalahGuide: React.FC<SalahGuideProps> = ({ language }) => {
                       {step.arabic && (
                         <div className="p-3 rounded-2xl bg-[#FCFAF8] dark:bg-[#10235A]/50 border border-[#E7D9DE] dark:border-[#24386E] space-y-1.5">
                           <p className="font-arabic text-base leading-loose text-right text-[#10235A] dark:text-white block mb-1.5" dir="rtl">
-                            {step.arabic}
+                            {normalizeQuranArabic(step.arabic)}
                           </p>
                           {step.transliterationBn && (
                             <p className="text-[#6B7280] dark:text-slate-400 italic text-left block" dir="ltr">

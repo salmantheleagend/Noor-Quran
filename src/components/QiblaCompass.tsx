@@ -10,8 +10,11 @@ import {
   AlertCircle,
   LocateFixed,
   RefreshCw,
+  MapPin,
+  ChevronDown,
 } from 'lucide-react';
 import { triggerHaptic } from '../utils/audioPlayer';
+import { WorldwideMosqueMap } from './WorldwideMosqueMap';
 import kaabaArt from '../assets/images/kaaba_makkah_art_1790957360864.jpg';
 
 interface QiblaCompassProps {
@@ -75,6 +78,7 @@ export const QiblaCompass: React.FC<QiblaCompassProps> = ({
   >('idle');
   const [gpsFeedback, setGpsFeedback] = useState<string | null>(null);
   const [needsSensorPermission, setNeedsSensorPermission] = useState(false);
+  const [showNearbyMap, setShowNearbyMap] = useState(false);
 
   // Effective coordinates
   const currentLat = gpsCoordinates ? gpsCoordinates.lat : location.lat;
@@ -114,10 +118,10 @@ export const QiblaCompass: React.FC<QiblaCompassProps> = ({
         setIsLocating(false);
         if (error.code === error.PERMISSION_DENIED) {
           setGpsStatus('denied');
-          setGpsFeedback(language === 'bn' ? 'লোকেশন পারমিশন মেলেনি। জেলাভিত্তিক লোকেশন ব্যবহৃত হচ্ছে।' : 'Location permission denied. Using district default location.');
+          setGpsFeedback(language === 'bn' ? 'লোকেশন পারমিশন মেলেনি। বর্তমান সংরক্ষিত লোকেশন ব্যবহৃত হচ্ছে।' : 'Location permission denied. Using saved location.');
         } else {
           setGpsStatus('denied');
-          setGpsFeedback(language === 'bn' ? 'জিপিএস সিগন্যাল পাওয়া যায়নি। জেলাভিত্তিক তথ্য ব্যবহৃত হচ্ছে।' : 'GPS signal unavailable. Using district default location.');
+          setGpsFeedback(language === 'bn' ? 'জিপিএস সিগন্যাল পাওয়া যায়নি। সংরক্ষিত লোকেশন ব্যবহৃত হচ্ছে।' : 'GPS signal unavailable. Using saved location.');
         }
       },
       {
@@ -309,12 +313,62 @@ export const QiblaCompass: React.FC<QiblaCompassProps> = ({
           </div>
         </div>
 
-        <div className="text-right">
+        <div className="text-right shrink-0">
           <span className="text-[10px] text-[#E9B7C3] block uppercase font-bold">{language === 'bn' ? 'কিবলা কোণ' : 'Qibla Angle'}</span>
           <span className="text-lg font-bold font-mono text-[#E9B7C3]">
             {qiblaAngle}°
           </span>
         </div>
+      </div>
+
+      {/* Collapsible Worldwide Nearby Mosques Map */}
+      <div className="rounded-3xl bg-white dark:bg-[#142042] border border-[#E7D9DE] dark:border-[#1C2D5A] overflow-hidden shadow-xs">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(15);
+            setShowNearbyMap((prev) => !prev);
+          }}
+          className="w-full p-3.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-[#182852] transition-colors"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#F8E8ED] dark:bg-[#10235A] text-[#21409A] dark:text-[#E9B7C3] flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-[#10235A] dark:text-white block truncate">
+                {language === 'bn' ? 'নিকটস্থ মসজিদ ও লাইভ ম্যাপ দেখুন' : 'Nearby Mosques & Live Map'}
+              </span>
+              <span className="text-[10.5px] text-[#6B7280] dark:text-slate-400 block truncate">
+                {language === 'bn'
+                  ? 'বিশ্বের যেকোনো প্রান্তে আপনার আশপাশের মসজিদ খুঁজুন'
+                  : 'Find mosques around your current coordinates'}
+              </span>
+            </div>
+          </div>
+          <ChevronDown
+            className={`w-4 h-4 text-[#21409A] dark:text-[#E9B7C3] shrink-0 transition-transform duration-200 ${
+              showNearbyMap ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {showNearbyMap && (
+          <div className="p-3 pt-0 border-t border-[#E7D9DE] dark:border-[#1C2D5A]">
+            <WorldwideMosqueMap
+              language={language}
+              location={{
+                ...location,
+                lat: currentLat,
+                lng: currentLng,
+              }}
+              compact={true}
+              showSearchBar={false}
+              showMosqueList={true}
+              allowTapToSetLocation={false}
+            />
+          </div>
+        )}
       </div>
 
       {/* Compass Circular Dial with Fluid Framer Motion Needle Animation */}

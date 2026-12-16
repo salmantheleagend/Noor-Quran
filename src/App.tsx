@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Bell, X } from 'lucide-react';
 import {
   AppLanguage,
   AppTheme,
@@ -15,10 +16,21 @@ import {
   PrayerTimesData,
   ArabicFontFamily,
 } from './types';
-import { DEFAULT_LOCATION, BD_DISTRICTS } from './data/districtsBD';
-import { calculatePrayerTimes } from './utils/prayerTimes';
-import { triggerHaptic } from './utils/audioPlayer';
-import { checkAndTriggerPrayerNotifications } from './utils/prayerNotifications';
+import { DEFAULT_LOCATION, ALL_PRESET_LOCATIONS } from './data/districtsBD';
+import { calculatePrayerTimes, getSuggestedCalculationMethod } from './utils/prayerTimes';
+import { triggerHaptic, normalizeReciterId } from './utils/audioPlayer';
+import {
+  checkAndTriggerPrayerNotifications,
+  getNotificationPermission,
+  getPrayerNotificationSettings,
+  savePrayerNotificationSettings,
+  subscribeToWebPush,
+} from './utils/prayerNotifications';
+import {
+  checkAndTriggerDailyInspirationNotifications,
+  getDailyReminderSettings,
+  shouldShowNotificationPermissionPrompt,
+} from './utils/dailyNotifications';
 import { Header } from './components/Header';
 import { BottomNav, MainTabType } from './components/BottomNav';
 
@@ -37,12 +49,14 @@ import { QiblaCompass } from './components/QiblaCompass';
 import { PeriodTracker } from './components/PeriodTracker';
 import { MasalaSection } from './components/MasalaSection';
 import { RuqyahHome } from './components/RuqyahHome';
+import { ZakatCalculator } from './components/ZakatCalculator';
+import { HijriCalendar } from './components/HijriCalendar';
 import { MoreMenu } from './components/MoreMenu';
 import { LocationModal } from './components/LocationModal';
-import { SettingsModal } from './components/SettingsModal';
-import { OnboardingModal } from './components/OnboardingModal';
+import { SettingsModal, SettingsCategoryId } from './components/SettingsModal';
 import { GenderSelectionModal } from './components/GenderSelectionModal';
 import { FeatureTipsModal } from './components/FeatureTipsModal';
+import { NotificationPermissionPrompt } from './components/NotificationPermissionPrompt';
 import { SplashScreen } from './components/SplashScreen';
 import { applyThemeToDOM } from './utils/themeManager';
 
@@ -75,6 +89,20 @@ export default function App() {
         parsed.gender = parsed.gender !== undefined ? parsed.gender : savedGender;
         parsed.colorTheme = parsed.colorTheme || savedColorTheme || 'teal';
         parsed.customPrimaryColor = parsed.customPrimaryColor || savedCustomColor;
+        parsed.selectedReciter = normalizeReciterId(parsed.selectedReciter);
+        try {
+          const migrated = localStorage.getItem('noor_quran_noorani_font_migrated_v1');
+          if (!migrated) {
+            const legacyFont = parsed.arabicFont;
+            if (!legacyFont || legacyFont === 'noto-naskh' || legacyFont === 'amiri-quran' || legacyFont === 'amiri') {
+              parsed.arabicFont = 'indopak-nastaleeq';
+              localStorage.setItem('noor_quran_user_arabic_font', 'indopak-nastaleeq');
+            }
+            localStorage.setItem('noor_quran_noorani_font_migrated_v1', 'true');
+          }
+        } catch {
+          // ignore
+        }
         return parsed;
       }
     } catch {
@@ -94,13 +122,23 @@ export default function App() {
       fontSizeBengali: 15,
       arabicFont: (() => {
         if (typeof window !== 'undefined') {
-          const saved = localStorage.getItem('noor_quran_user_arabic_font') as ArabicFontFamily;
-          if (saved && saved !== 'amiri-quran' && saved !== 'amiri') {
-            return saved;
+          try {
+            const migrated = localStorage.getItem('noor_quran_noorani_font_migrated_v1');
+            const saved = localStorage.getItem('noor_quran_user_arabic_font') as ArabicFontFamily;
+            if (!migrated) {
+              localStorage.setItem('noor_quran_noorani_font_migrated_v1', 'true');
+              if (!saved || saved === 'noto-naskh' || saved === 'amiri-quran' || saved === 'amiri') {
+                localStorage.setItem('noor_quran_user_arabic_font', 'indopak-nastaleeq');
+                return 'indopak-nastaleeq';
+              }
+            }
+            if (saved) return saved;
+            localStorage.setItem('noor_quran_user_arabic_font', 'indopak-nastaleeq');
+          } catch {
+            // ignore
           }
-          localStorage.setItem('noor_quran_user_arabic_font', 'noto-naskh');
         }
-        return 'noto-naskh';
+        return 'indopak-nastaleeq';
       })(),
       showTransliteration: true,
       showEnglishTranslation: false,
@@ -130,16 +168,47 @@ export default function App() {
     };
   });
 
-  // Current view tab (Default opens on Home screen with Namazer Waqt mode as requested)
-  const [currentTab, setCurrentTab] = useState<string>('home');
+  // Current view tab (Supports deep-link ?tab=quran&surah=...&ayah=... or ?tab=hadith from notifications)
+  const [currentTab, setCurrentTab] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
+      if (tabParam) return tabParam;
+    }
+    return 'home';
+  });
   const [activeSurahToOpen, setActiveSurahToOpen] = useState<number | undefined>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const surahParam = Number(params.get('surah'));
+      if (Number.isFinite(surahParam) && surahParam >= 1 && surahParam <= 114) {
+        return surahParam;
+      }
+    }
     const lr = getQuranLastRead();
     return lr ? lr.surahNumber : 1;
   });
   const [targetAyahToScroll, setTargetAyahToScroll] = useState<number | undefined>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const ayahParam = Number(params.get('ayah'));
+      if (Number.isFinite(ayahParam) && ayahParam >= 1) {
+        return ayahParam;
+      }
+    }
     const lr = getQuranLastRead();
     return lr ? lr.ayahNumber : undefined;
   });
+  const [targetPageToOpen, setTargetPageToOpen] = useState<number | undefined>(undefined);
+  const [quranJumpKey, setQuranJumpKey] = useState<number>(() => {
+    if (typeof window !== 'undefined' && window.location.search.includes('surah=')) {
+      return 1;
+    }
+    return 0;
+  });
+  const [ruqyahAutoPlay, setRuqyahAutoPlay] = useState<boolean>(false);
+  const [duaInitialCategory, setDuaInitialCategory] = useState<string | undefined>(undefined);
+  const [duaNavKey, setDuaNavKey] = useState<number>(0);
 
   // Keep activeSurah and targetAyah synced in real-time when user reads any Ayah
   useEffect(() => {
@@ -157,34 +226,88 @@ export default function App() {
     };
   }, []);
 
-  // Modals & Screen States
+  // Clean URL query params after consuming notification deep link and listen for SW notification clicks
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.location.search.includes('tab=')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'NOTIFICATION_NAVIGATE' && event.data.data) {
+        const navData = event.data.data as { tab?: string; surah?: number; ayah?: number };
+        if (navData.tab === 'quran' && navData.surah) {
+          setActiveSurahToOpen(navData.surah);
+          setTargetAyahToScroll(navData.ayah);
+          setTargetPageToOpen(undefined);
+          setQuranJumpKey((k) => k + 1);
+          setCurrentTab('quran');
+        } else if (navData.tab) {
+          setCurrentTab(navData.tab);
+        }
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+    return () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+    };
+  }, []);
+
+  // Google Maps Case A quota exceeded state & automatic worldwide GPS permission state
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [locationPermState, setLocationPermState] = useState<'prompt' | 'granted' | 'denied' | 'unsupported'>(() =>
+    typeof navigator !== 'undefined' && 'geolocation' in navigator ? 'prompt' : 'unsupported'
+  );
+  const [isDetectingLocation, setIsDetectingLocation] = useState(false);
+
+  // Modals & Screen States (Frictionless startup: never block launch with popups)
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('theme');
+  const [showNotifPrompt, setShowNotifPrompt] = useState<boolean>(false);
 
-  // New user Feature Tips Tour (Shows first on app install before Gender selection)
-  const [showFeatureTour, setShowFeatureTour] = useState<boolean>(() => {
+  // Minimal Starting Splash Screen (shows once per session unless opened from deep link)
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
     try {
-      if (typeof window === 'undefined') return false;
-      const tourDone = localStorage.getItem('noor_quran_feature_tour_completed');
-      return tourDone !== 'true';
+      if (window.location.search.includes('tab=')) return false;
+      return sessionStorage.getItem('deen_day_splash_shown') !== '1';
     } catch {
-      return false;
+      return true;
     }
   });
 
-  // Prompt new users for gender ONLY AFTER feature tour is completed/skipped
-  const [isGenderModalOpen, setIsGenderModalOpen] = useState<boolean>(() => {
-    try {
-      if (typeof window === 'undefined') return false;
-      const tourDone = localStorage.getItem('noor_quran_feature_tour_completed') === 'true';
-      return tourDone && !preferences.gender;
-    } catch {
-      return !preferences.gender;
-    }
-  });
+  // Feature Tour & Gender Selection stay accessible via Settings / MoreMenu without blocking first launch
+  const [showFeatureTour, setShowFeatureTour] = useState<boolean>(false);
+  const [isGenderModalOpen, setIsGenderModalOpen] = useState<boolean>(false);
+  const [inAppNotification, setInAppNotification] = useState<{ title: string; body: string } | null>(null);
 
-  // Splash screen motion graphics completely disabled on startup as requested
-  const [showSplash, setShowSplash] = useState(false);
+  useEffect(() => {
+    const onQuota = () => setQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
+
+  useEffect(() => {
+    let dismissTimer: number | undefined;
+    const handleInAppNotif = (e: Event) => {
+      const detail = (e as CustomEvent<{ title?: string; body?: string }>).detail;
+      if (!detail?.title) return;
+      setInAppNotification({ title: detail.title, body: detail.body || '' });
+      if (dismissTimer) window.clearTimeout(dismissTimer);
+      dismissTimer = window.setTimeout(() => {
+        setInAppNotification(null);
+      }, 6500);
+    };
+    window.addEventListener('noor_in_app_notification', handleInAppNotif);
+    return () => {
+      window.removeEventListener('noor_in_app_notification', handleInAppNotif);
+      if (dismissTimer) window.clearTimeout(dismissTimer);
+    };
+  }, []);
 
   const handleCompleteFeatureTour = () => {
     try {
@@ -193,18 +316,7 @@ export default function App() {
       // ignore
     }
     setShowFeatureTour(false);
-    // If gender is not yet chosen, show gender selection modal now
-    if (!preferences.gender) {
-      setIsGenderModalOpen(true);
-    }
   };
-
-  // If feature tour is finished and gender is still not chosen, open gender selection
-  useEffect(() => {
-    if (!showFeatureTour && !preferences.gender) {
-      setIsGenderModalOpen(true);
-    }
-  }, [showFeatureTour, preferences.gender]);
 
   // Synchronize Preferences to localStorage
   useEffect(() => {
@@ -263,43 +375,168 @@ export default function App() {
   }, []);
 
 
-  // Request location permission on install / first launch to update accurate prayer times automatically
-  useEffect(() => {
-    if (typeof window === 'undefined' || !navigator.geolocation) return;
-    const hasPrompted = localStorage.getItem('noor_quran_location_auto_prompted_v1');
-    if (hasPrompted) return;
-
-    localStorage.setItem('noor_quran_location_auto_prompted_v1', 'attempted');
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        let closest = BD_DISTRICTS[0];
-        let minDist = 999999;
-        for (const dist of BD_DISTRICTS) {
-          const d = Math.hypot(dist.lat - latitude, dist.lng - longitude);
-          if (d < minDist) {
-            minDist = d;
-            closest = dist;
-          }
+  // Worldwide Reverse-Geocode + Automatic Prayer Method Sync
+  const applyWorldwideCoordinates = async (latitude: number, longitude: number) => {
+    const fallbackNearby = (() => {
+      let best = ALL_PRESET_LOCATIONS[0];
+      let minDist = Infinity;
+      for (const item of ALL_PRESET_LOCATIONS) {
+        const d = Math.hypot(item.lat - latitude, item.lng - longitude);
+        if (d < minDist) {
+          minDist = d;
+          best = item;
         }
-        const detectedLocation: LocationInfo = {
-          name: closest.name,
-          nameBn: closest.nameBn,
-          nameAr: closest.nameAr,
+      }
+      const isCloseMatch = minDist < 1.8;
+      if (isCloseMatch) {
+        return {
+          ...best,
           lat: latitude,
           lng: longitude,
-          country: 'Bangladesh (GPS)',
         };
-        handleUpdatePreferences({ location: detectedLocation });
-        localStorage.setItem('noor_quran_location_auto_prompted_v1', 'granted');
+      }
+      const isBdBounds = latitude >= 20.5 && latitude <= 26.7 && longitude >= 88.0 && longitude <= 92.7;
+      return {
+        name: isBdBounds ? 'Bangladesh (GPS)' : `${latitude.toFixed(3)}, ${longitude.toFixed(3)}`,
+        nameBn: isBdBounds ? 'বাংলাদেশ (GPS)' : `GPS (${latitude.toFixed(2)}, ${longitude.toFixed(2)})`,
+        nameAr: `${latitude.toFixed(3)}, ${longitude.toFixed(3)}`,
+        lat: latitude,
+        lng: longitude,
+        country: isBdBounds ? 'Bangladesh' : 'International',
+        countryCode: isBdBounds ? 'BD' : undefined,
+        utcOffsetMinutes: isBdBounds ? 360 : Math.round(longitude / 15) * 60,
+      } as LocationInfo;
+    })();
+
+    try {
+      const resp = await fetch('/api/maps/reverse-geocode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lat: latitude,
+          lng: longitude,
+          language: preferences.language,
+        }),
+      });
+      if (resp.status === 429) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        throw new Error('QUOTA_EXCEEDED');
+      }
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data?.quotaExceeded) {
+          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        }
+        if (data?.location) {
+          const suggestedMethod =
+            data.calculationMethod ||
+            getSuggestedCalculationMethod(data.location.countryCode, data.location.country);
+          handleUpdatePreferences({
+            location: data.location,
+            calculationMethod: suggestedMethod,
+          });
+          return;
+        }
+      }
+    } catch {
+      // Fallback cleanly below
+    }
+
+    const fallbackMethod = getSuggestedCalculationMethod(fallbackNearby.countryCode, fallbackNearby.country);
+    handleUpdatePreferences({
+      location: fallbackNearby,
+      calculationMethod: fallbackMethod,
+    });
+  };
+
+  const requestWorldwideAutoLocation = (isManualRetry = false) => {
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      setLocationPermState('unsupported');
+      return;
+    }
+    setIsDetectingLocation(true);
+    try {
+      localStorage.setItem('noor_quran_location_auto_prompted_v2', 'attempted');
+    } catch {
+      // ignore
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        setLocationPermState('granted');
+        try {
+          localStorage.setItem('noor_quran_location_auto_prompted_v2', 'granted');
+          localStorage.setItem('noor_quran_location_setup_done_v1', 'true');
+        } catch {
+          // ignore
+        }
+        await applyWorldwideCoordinates(pos.coords.latitude, pos.coords.longitude);
+        setIsDetectingLocation(false);
       },
       (err) => {
-        console.info('Auto geolocation not granted or unavailable:', err.message);
+        setIsDetectingLocation(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationPermState('denied');
+          try {
+            localStorage.setItem('noor_quran_location_auto_prompted_v2', 'denied');
+          } catch {
+            // ignore
+          }
+          if (isManualRetry) {
+            setIsLocationModalOpen(true);
+          }
+        }
       },
-      { timeout: 8000, enableHighAccuracy: true }
+      { timeout: 10000, enableHighAccuracy: true, maximumAge: 60000 }
     );
+  };
+
+  // Automatic first-launch location request & silent refresh on subsequent launches if granted
+  useEffect(() => {
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      setLocationPermState('unsupported');
+      return;
+    }
+
+    const checkAndSync = async () => {
+      let permStatusState: 'prompt' | 'granted' | 'denied' = 'prompt';
+      try {
+        if (navigator.permissions && navigator.permissions.query) {
+          const status = await navigator.permissions.query({ name: 'geolocation' });
+          permStatusState = status.state as 'prompt' | 'granted' | 'denied';
+          setLocationPermState(permStatusState);
+          status.onchange = () => {
+            const nextState = status.state as 'prompt' | 'granted' | 'denied';
+            setLocationPermState(nextState);
+            if (nextState === 'granted') {
+              requestWorldwideAutoLocation(false);
+            }
+          };
+        }
+      } catch {
+        // Fallback when Permissions API unavailable
+      }
+
+      const hasPromptedV2 = localStorage.getItem('noor_quran_location_auto_prompted_v2');
+      if (permStatusState === 'granted' || !hasPromptedV2) {
+        requestWorldwideAutoLocation(false);
+      }
+    };
+
+    checkAndSync();
   }, []);
+
+  // Prompt user for phone notification access after initial location sync settles (when permission is 'default')
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (isDetectingLocation) return;
+    const timer = setTimeout(() => {
+      if (shouldShowNotificationPermissionPrompt()) {
+        setShowNotifPrompt(true);
+      }
+    }, 1600);
+    return () => clearTimeout(timer);
+  }, [isDetectingLocation]);
 
   // Calculate Astronomical Prayer Times for current date & location
   const prayerTimes: PrayerTimesData = calculatePrayerTimes(
@@ -310,32 +547,63 @@ export default function App() {
     preferences.prayerOffsets
   );
 
-  // Monitor and deliver local prayer notifications & adhan alerts
+  // Monitor and deliver local prayer notifications & daily Ayah/Hadith popup alerts
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    const runChecks = () => {
+      checkAndTriggerPrayerNotifications(prayerTimes, preferences.language);
+      checkAndTriggerDailyInspirationNotifications(preferences.language);
+    };
+
     // Check immediately on render or when prayer times change
-    checkAndTriggerPrayerNotifications(prayerTimes, preferences.language);
+    runChecks();
 
     // Run periodic interval check every 30 seconds
-    const intervalId = setInterval(() => {
-      checkAndTriggerPrayerNotifications(prayerTimes, preferences.language);
-    }, 30000);
+    const intervalId = setInterval(runChecks, 30000);
 
     // Check immediately when user returns to or unlocks the phone/screen
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        checkAndTriggerPrayerNotifications(prayerTimes, preferences.language);
+        runChecks();
       }
     };
 
+    // Sync background Web Push subscription when permission is granted
+    const syncPush = () => {
+      if (getNotificationPermission() === 'granted') {
+        void subscribeToWebPush({
+          language: preferences.language,
+          location: preferences.location,
+          calculationMethod: preferences.calculationMethod,
+          asrMethod: preferences.asrMethod,
+          prayerOffsets: preferences.prayerOffsets,
+          prayerSettings: getPrayerNotificationSettings(),
+          dailySettings: getDailyReminderSettings() as unknown as Record<string, unknown>,
+        });
+      }
+    };
+    syncPush();
+
+    const handlePermissionOrSettingsChange = () => {
+      setShowNotifPrompt(shouldShowNotificationPermissionPrompt());
+      runChecks();
+      syncPush();
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('prayer_notification_permission_changed', handlePermissionOrSettingsChange);
+    window.addEventListener('prayer_notification_settings_updated', handlePermissionOrSettingsChange);
+    window.addEventListener('daily_reminder_settings_updated', handlePermissionOrSettingsChange);
 
     return () => {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('prayer_notification_permission_changed', handlePermissionOrSettingsChange);
+      window.removeEventListener('prayer_notification_settings_updated', handlePermissionOrSettingsChange);
+      window.removeEventListener('daily_reminder_settings_updated', handlePermissionOrSettingsChange);
     };
-  }, [prayerTimes, preferences.language]);
+  }, [prayerTimes, preferences.language, preferences.location, preferences.calculationMethod, preferences.asrMethod, preferences.prayerOffsets]);
 
   // Handlers
   const handleUpdatePreferences = (partial: Partial<UserPreferences>) => {
@@ -430,12 +698,17 @@ export default function App() {
       if (typeof extra === 'number') {
         setActiveSurahToOpen(extra);
         setTargetAyahToScroll(undefined);
+        setTargetPageToOpen(undefined);
+        setQuranJumpKey((k) => k + 1);
       } else if (extra && typeof extra === 'object' && 'surah' in (extra as Record<string, unknown>)) {
-        const obj = extra as { surah: number; ayah?: number };
+        const obj = extra as { surah: number; ayah?: number; page?: number };
         setActiveSurahToOpen(obj.surah);
         setTargetAyahToScroll(obj.ayah);
+        setTargetPageToOpen(obj.page);
+        setQuranJumpKey((k) => k + 1);
       } else if (!extra) {
         // Tapping 'quran' from bottom nav or menu resumes from last read!
+        setTargetPageToOpen(undefined);
         const lr = getQuranLastRead();
         if (lr) {
           setActiveSurahToOpen(lr.surahNumber);
@@ -447,6 +720,23 @@ export default function App() {
     if (tab === 'tracker' && preferences.gender !== 'female') {
       setCurrentTab('home');
       return;
+    }
+
+    if (tab === 'ruqyah') {
+      const wantsAuto =
+        Boolean(extra && typeof extra === 'object' && (extra as { autoPlay?: boolean }).autoPlay);
+      setRuqyahAutoPlay(wantsAuto);
+    } else {
+      setRuqyahAutoPlay(false);
+    }
+
+    if (tab === 'dua') {
+      const targetCat =
+        extra && typeof extra === 'object' && 'category' in (extra as Record<string, unknown>)
+          ? String((extra as { category?: string }).category || 'all')
+          : 'all';
+      setDuaInitialCategory(targetCat);
+      setDuaNavKey((k) => k + 1);
     }
 
     if (pushToBrowserHistory && tab !== currentTab) {
@@ -587,17 +877,6 @@ export default function App() {
     setIsGenderModalOpen(false);
   };
 
-  const handleFinishSplash = () => {
-    setShowSplash(false);
-    const genderPromptDone =
-      typeof window !== 'undefined'
-        ? localStorage.getItem('noor_quran_gender_prompt_completed_v2')
-        : 'true';
-    if (!preferences.gender || !genderPromptDone) {
-      setIsGenderModalOpen(true);
-    }
-  };
-
   const handleResetAllData = () => {
     localStorage.clear();
     setPreferences({
@@ -631,6 +910,43 @@ export default function App() {
 
   return (
     <div className="min-h-[100dvh] w-full flex flex-col font-sans transition-colors duration-200">
+      {showSplash && (
+        <SplashScreen
+          language={preferences.language}
+          appName="Deen Day"
+          onFinish={() => {
+            try {
+              sessionStorage.setItem('deen_day_splash_shown', '1');
+            } catch {
+              // ignore
+            }
+            setShowSplash(false);
+          }}
+        />
+      )}
+
+      {/* Mandatory Case A Google Maps Quota Exceeded Banner */}
+      {quotaExceeded && (
+        <div
+          role="alert"
+          className="sticky top-0 z-50 w-full bg-amber-500 text-amber-950 px-3 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 shadow-md border-b border-amber-600/30"
+        >
+          <span className="flex-1 min-w-[200px]">
+            {preferences.language === 'bn'
+              ? 'Google Maps-এর নির্ধারিত কোটা অতিক্রম করেছে। কোটা সীমা সম্পর্কে জানতে সহায়তা দেখুন।'
+              : 'Google Maps API quota exceeded for this session. Interactive maps are temporarily limited.'}
+          </span>
+          <a
+            href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2.5 py-1 rounded-lg bg-amber-950 text-amber-100 font-bold text-[11px] hover:opacity-90 shrink-0"
+          >
+            {preferences.language === 'bn' ? 'সমাধান দেখুন' : 'Learn more'}
+          </a>
+        </div>
+      )}
+
       {/* Top Header - Hidden on Quran Reader so QuranReader has its dedicated clean immersive header without collision */}
       {currentTab !== 'quran' && (
         <Header
@@ -652,15 +968,15 @@ export default function App() {
         onTouchEnd={handleTouchEnd}
         className={`flex-1 w-full mx-auto touch-pan-y ${
           currentTab === 'quran' ? 'max-w-4xl px-0 pt-0' : 'max-w-2xl px-2 sm:px-3 pt-1'
-        } pb-[calc(7.4rem+env(safe-area-inset-bottom,0px))]`}
+        } pb-[var(--bottom-nav-height,calc(5.2rem+env(safe-area-inset-bottom,0px)))]`}
       >
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={currentTab}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             className="w-full"
           >
             {currentTab === 'home' && (
@@ -673,6 +989,9 @@ export default function App() {
                 onUpdatePreferences={handleUpdatePreferences}
                 onNavigate={handleNavigate}
                 onOpenLocationModal={() => setIsLocationModalOpen(true)}
+                locationPermState={locationPermState}
+                isDetectingLocation={isDetectingLocation}
+                onDetectAutoLocation={() => requestWorldwideAutoLocation(true)}
                 ramadanMode={preferences.ramadanMode}
                 onToggleRamadanMode={() =>
                   handleUpdatePreferences({ ramadanMode: !preferences.ramadanMode })
@@ -685,7 +1004,7 @@ export default function App() {
                 language={preferences.language}
                 arabicFontSize={preferences.fontSizeArabic}
                 bengaliFontSize={preferences.fontSizeBengali}
-                arabicFont={preferences.arabicFont || 'noto-naskh'}
+                arabicFont={preferences.arabicFont || 'indopak-nastaleeq'}
                 showTajweed={preferences.showTajweedColors}
                 showTransliteration={preferences.showTransliteration}
                 showEnglishTranslation={preferences.showEnglishTranslation}
@@ -716,6 +1035,8 @@ export default function App() {
                 }
                 initialSurah={activeSurahToOpen}
                 initialAyah={targetAyahToScroll}
+                initialPage={targetPageToOpen}
+                explicitJumpKey={quranJumpKey}
                 onOpenProfile={() => setIsSettingsModalOpen(true)}
                 onBack={handleGoBack}
               />
@@ -724,14 +1045,7 @@ export default function App() {
             {currentTab === 'search' && (
               <GlobalSearch
                 language={preferences.language}
-                onNavigate={(tab, extra) => {
-                  if (typeof extra === 'number') {
-                    setActiveSurahToOpen(extra);
-                  } else if (extra && typeof extra === 'object' && 'surah' in extra) {
-                    setActiveSurahToOpen((extra as { surah: number }).surah);
-                  }
-                  handleNavigate(tab);
-                }}
+                onNavigate={(tab, extra) => handleNavigate(tab, extra)}
               />
             )}
 
@@ -746,6 +1060,12 @@ export default function App() {
                   handleUpdatePreferences({ calculationMethod: method })
                 }
                 onChangeAsrMethod={(asr) => handleUpdatePreferences({ asrMethod: asr })}
+                onSelectLocation={(loc, method) => {
+                  handleUpdatePreferences({
+                    location: loc,
+                    ...(method ? { calculationMethod: method } : {}),
+                  });
+                }}
                 onOpenLocationModal={() => setIsLocationModalOpen(true)}
                 onOpenSettings={() => setIsSettingsModalOpen(true)}
                 ramadanMode={preferences.ramadanMode}
@@ -762,6 +1082,8 @@ export default function App() {
                 onToggleAmalHabit={handleToggleAmalHabit}
                 favoriteDuas={preferences.favoriteDuas}
                 onToggleFavoriteDua={handleToggleFavoriteDua}
+                initialCategory={duaInitialCategory}
+                navKey={duaNavKey}
               />
             )}
 
@@ -797,7 +1119,7 @@ export default function App() {
               />
             )}
 
-            {currentTab === 'salahGuide' && (
+            {(currentTab === 'salahGuide' || currentTab === 'salah-guide') && (
               <SalahGuide language={preferences.language} />
             )}
 
@@ -829,9 +1151,18 @@ export default function App() {
               <MasalaSection language={preferences.language} />
             )}
 
+            {currentTab === 'zakat' && (
+              <ZakatCalculator language={preferences.language} />
+            )}
+
+            {currentTab === 'hijri-calendar' && (
+              <HijriCalendar language={preferences.language} />
+            )}
+
             {currentTab === 'ruqyah' && (
               <RuqyahHome
                 language={preferences.language}
+                autoPlay={ruqyahAutoPlay}
                 onBack={() => handleNavigate('home')}
                 onOpenSettings={() => setIsSettingsModalOpen(true)}
               />
@@ -865,6 +1196,11 @@ export default function App() {
           currentLocation={preferences.location}
           currentCalculationMethod={preferences.calculationMethod}
           onSelectLocation={(loc, method) => {
+            try {
+              localStorage.setItem('noor_quran_location_setup_done_v1', 'true');
+            } catch {
+              // ignore
+            }
             const updates: Partial<UserPreferences> = { location: loc };
             if (method) updates.calculationMethod = method;
             handleUpdatePreferences(updates);
@@ -879,14 +1215,17 @@ export default function App() {
           language={preferences.language}
           theme={preferences.theme}
           preferences={preferences}
-          onClose={() => setIsSettingsModalOpen(false)}
+          initialCategory={settingsCategory}
+          onClose={() => {
+            setIsSettingsModalOpen(false);
+            setSettingsCategory('theme');
+          }}
           onChangeLanguage={(lang) => handleUpdatePreferences({ language: lang })}
           onChangeTheme={(th) => handleUpdatePreferences({ theme: th })}
           onChangeColorTheme={(ct) => handleUpdatePreferences({ colorTheme: ct })}
           onUpdatePreferences={handleUpdatePreferences}
           onResetAllData={handleResetAllData}
           onOpenGenderSelection={() => setIsGenderModalOpen(true)}
-          onReplaySplash={() => setShowSplash(true)}
           onReplayFeatureTour={() => {
             setIsSettingsModalOpen(false);
             setShowFeatureTour(true);
@@ -912,12 +1251,65 @@ export default function App() {
         />
       )}
 
-      {/* App Launch Animated Splash Screen with Sacred Logo & Motion Graphics */}
-      {showSplash && (
-        <SplashScreen
-          onFinish={handleFinishSplash}
-        />
-      )}
+      {/* 3. Phone Notification Access Prompt for Daily Essential Ayah, Short Hadith & Prayer Popups */}
+      {!showFeatureTour &&
+        !isGenderModalOpen &&
+        !isSettingsModalOpen &&
+        !isLocationModalOpen &&
+        showNotifPrompt && (
+          <NotificationPermissionPrompt
+            language={preferences.language}
+            onClose={() => setShowNotifPrompt(false)}
+            onGranted={() => {
+              setShowNotifPrompt(false);
+              const pSettings = getPrayerNotificationSettings();
+              savePrayerNotificationSettings({
+                ...pSettings,
+                enabled: true,
+                reminderOffsetMinutes: pSettings.reminderOffsetMinutes || 15,
+              });
+              checkAndTriggerPrayerNotifications(prayerTimes, preferences.language);
+              checkAndTriggerDailyInspirationNotifications(preferences.language);
+            }}
+          />
+        )}
+
+      {/* In-App Floating Notification Fallback Toast (when browser blocks native OS popup) */}
+      <AnimatePresence>
+        {inAppNotification && (
+          <motion.div
+            initial={{ opacity: 0, y: -24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -20, scale: 0.96 }}
+            transition={{ duration: 0.2 }}
+            role="status"
+            aria-live="polite"
+            className="fixed top-3 left-1/2 -translate-x-1/2 z-[90] w-[calc(100%-1.5rem)] max-w-md rounded-2xl bg-[#083B40] text-white border border-[#B9E2DD]/40 shadow-2xl p-3.5 flex items-start gap-3"
+          >
+            <div className="w-9 h-9 rounded-xl bg-[#B9E2DD]/20 text-[#B9E2DD] flex items-center justify-center shrink-0 mt-0.5">
+              <Bell className="w-4.5 h-4.5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs sm:text-sm font-bold leading-snug text-white">
+                {inAppNotification.title}
+              </p>
+              {inAppNotification.body && (
+                <p className="text-[11px] sm:text-xs text-[#E6F3F2]/90 mt-1 leading-relaxed">
+                  {inAppNotification.body}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setInAppNotification(null)}
+              className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 text-white cursor-pointer"
+              aria-label={preferences.language === 'bn' ? 'বন্ধ করুন' : 'Close'}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -3,12 +3,10 @@ import { AppLanguage } from '../types';
 import {
   CheckCircle2,
   XCircle,
-  AlertTriangle,
   Calendar,
   Sparkles,
   ChevronLeft,
   ChevronRight,
-  BookOpen,
   Check,
   History,
   Edit2,
@@ -40,6 +38,18 @@ export const STORAGE_KEY_QAZA_COUNT = 'noor_quran_namaz_qaza_repaid_v2';
 export const STORAGE_KEY_QAZA_REPAID_BY_WAQT = 'noor_quran_namaz_qaza_repaid_by_waqt_v2';
 export const STORAGE_KEY_TRACKING_START_DATE = 'noor_quran_namaz_tracking_start_date';
 export const STORAGE_KEY_TRACKING_INITIALIZED = 'noor_quran_namaz_tracking_initialized';
+export const STORAGE_KEY_HISTORICAL_QAZA = 'noor_quran_historical_qaza_backlog_v1';
+
+export type HistoricalQazaMap = Record<WaqtKey | 'witr', number>;
+
+const DEFAULT_HISTORICAL_QAZA: HistoricalQazaMap = {
+  fajr: 0,
+  dhuhr: 0,
+  asr: 0,
+  maghrib: 0,
+  isha: 0,
+  witr: 0,
+};
 
 export const hasRecordedPrayer = (dayRecord?: DayNamazRecord): boolean => {
   if (!dayRecord) return false;
@@ -73,54 +83,8 @@ const WAQT_LIST: { id: WaqtKey; nameBn: string; nameEn: string; nameAr: string; 
   { id: 'isha', nameBn: 'ইশা', nameEn: 'Isha', nameAr: 'العشاء', rakatsBn: '৪ রাকাত ফরজ', rakatsEn: '4 Rakats Fard' },
 ];
 
-// Authentic Hadiths on the severe consequence of neglecting prayer
-const PRAYER_WARNING_HADITHS = [
-  {
-    id: 'muslim_82',
-    arabic: 'بَيْنَ الرَّجُلِ وَبَيْنَ الشِّرْكِ وَالْكُفْرِ تَرْكُ الصَّلَاةِ',
-    bangla: 'বান্দা এবং শিরক ও কুফরের মাঝে একমাত্র পার্থক্যই হলো সালাত ত্যাগ করা।',
-    english: 'Between a person and disbelief or polytheism is the abandonment of prayer.',
-    referenceBn: 'সহীহ মুসলিম: ৮২, সুনানে তিরমিযী: ২৬১৮, আবু দাউদ: ৪৬৭৮',
-    referenceEn: 'Sahih Muslim: 82, Jami` at-Tirmidhi: 2618',
-    highlightBn: 'সালাত ত্যাগ কুফর ও শিরকের সমান মারাত্মক অপরাধ',
-    highlightEn: 'Abandoning prayer is a grave sin separating faith from disbelief',
-  },
-  {
-    id: 'tirmidhi_2621',
-    arabic: 'الْعَهْدُ الَّذِي بَيْنَنَا وَبَيْنَهُمُ الصَّلَاةُ فَمَنْ تَرَكَهَا فَقَدْ كَفَرَ',
-    bangla: 'আমাদের এবং তাদের (কাফের ও মুনাফিকদের) মাঝে চুক্তি হলো সালাত; সুতরাং যে ব্যক্তি সালাত ত্যাগ করল, সে সুস্পষ্ট কুফরী করল।',
-    english: 'The covenant between us and them is prayer; whoever neglects it has committed an act of disbelief.',
-    referenceBn: 'জামে তিরমিযী: ২৬২১, সুনানে নাসাঈ: ৪৬৩, ইবনে মাজাহ: ১০৭৯ (সহীহ)',
-    referenceEn: 'Jami` at-Tirmidhi: 2621, Sunan an-Nasa\'i: 463 (Sahih)',
-    highlightBn: 'ঈমান ও কুফরের সীমারেখা হলো সালাত',
-    highlightEn: 'Prayer is the dividing line of religious commitment',
-  },
-  {
-    id: 'tirmidhi_413',
-    arabic: 'إِنَّ أَوَّلَ مَا يُحَاسَبُ بِهِ الْعَبْدُ يَوْمَ الْقِيَامَةِ مِنْ عَمَلِهِ صَلَاتُهُ، فَإِنْ صَلَحَتْ فَقَدْ أَفْلَحَ وَأَنْجَحَ، وَإِنْ فَسَدَتْ فَقَدْ خَابَ وَخَسِرَ',
-    bangla: 'কিয়ামতের দিন বান্দার আমলসমূহের মধ্যে সর্বপ্রথম সালাতের হিসাব নেওয়া হবে। সালাত সঠিক হলে সে সফলকাম ও মুক্তি পাবে; আর সালাত বরবাদ হলে সে ব্যর্থ, ধ্বংস ও চির ক্ষতিগ্রস্ত হবে।',
-    english: 'The first matter that the slave will be brought to account for on the Day of Judgment is prayer. If it is sound, he will succeed and prosper; but if it is corrupt, he will fail and lose.',
-    referenceBn: 'জামে তিরমিযী: ৪১৩, সুনানে আবু দাউদ: ৮৬৪ (সহীহ)',
-    referenceEn: 'Jami` at-Tirmidhi: 413, Sunan Abi Dawud: 864 (Sahih)',
-    highlightBn: 'আখেরাতের প্রথম বিচার হবে সালাতের',
-    highlightEn: 'The first reckoning on the Day of Judgment is prayer',
-  },
-  {
-    id: 'quran_muddathir',
-    arabic: 'مَا سَلَكَكُمْ فِي سَقَرَ ۝ قَالُوا لَمْ نَكُ مِنَ الْمُصَلِّينَ',
-    bangla: 'জাহান্নামীদের জিজ্ঞেস করা হবে: কীসে তোমাদের সাক্বার (ভয়াবহ জাহান্নামে) নিক্ষেপ করল? তারা বলবে: আমরা নামাজি ছিলাম না (সালাত আদায় করতাম না)।',
-    english: '"What has caused you to enter Hell?" They will say: "We were not of those who prayed."',
-    referenceBn: 'পবিত্র কুরআন: সূরা আল-মুদ্দাসসির (৪২-৪৩)',
-    referenceEn: 'Holy Quran: Surah Al-Muddaththir (74:42-43)',
-    highlightBn: 'জাহান্নামে যাওয়ার অন্যতম প্রধান কারণ সালাত না পড়া',
-    highlightEn: 'Neglecting prayer is a direct cause of entering Saqar',
-  },
-];
-
 export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const [activeHadithIndex, setActiveHadithIndex] = useState(0);
-  const [showHadithModal, setShowHadithModal] = useState(false);
 
   // Namaz Log: Record<dateStr, DayNamazRecord>
   const [logs, setLogs] = useState<Record<string, DayNamazRecord>>(() => {
@@ -150,6 +114,25 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
 
   const [showWaqtRepaySelector, setShowWaqtRepaySelector] = useState(false);
   const [repayFeedback, setRepayFeedback] = useState<string | null>(null);
+
+  // Historical / Lifetime Qaza Backlog (past years/months before tracking started)
+  const [historicalQaza, setHistoricalQaza] = useState<HistoricalQazaMap>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_HISTORICAL_QAZA);
+      if (saved) return { ...DEFAULT_HISTORICAL_QAZA, ...JSON.parse(saved) };
+    } catch {
+      // ignore
+    }
+    return DEFAULT_HISTORICAL_QAZA;
+  });
+  const [showHistoricalCalc, setShowHistoricalCalc] = useState(false);
+  const [calcYears, setCalcYears] = useState<number>(0);
+  const [calcMonths, setCalcMonths] = useState<number>(1);
+  const [calcMode, setCalcMode] = useState<'add' | 'set'>('add');
+
+  const totalHistoricalRemaining = useMemo(() => {
+    return Object.values(historicalQaza).reduce((a, b) => a + Math.max(0, b || 0), 0);
+  }, [historicalQaza]);
 
   const totalRepaidCount = useMemo(() => {
     return Object.values(repaidByWaqt).reduce((a, b) => a + (b || 0), 0);
@@ -278,6 +261,14 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
             setTrackingStartDate(savedStart);
           }
         }
+
+        const savedHist = localStorage.getItem(STORAGE_KEY_HISTORICAL_QAZA);
+        if (savedHist) {
+          const parsedHist = { ...DEFAULT_HISTORICAL_QAZA, ...JSON.parse(savedHist) };
+          setHistoricalQaza((prev) =>
+            JSON.stringify(prev) === JSON.stringify(parsedHist) ? prev : parsedHist
+          );
+        }
       } catch {
         // ignore
       }
@@ -289,6 +280,49 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
       window.removeEventListener('storage', handleSync);
     };
   }, []);
+
+  const persistHistoricalQaza = (next: HistoricalQazaMap) => {
+    setHistoricalQaza(next);
+    try {
+      localStorage.setItem(STORAGE_KEY_HISTORICAL_QAZA, JSON.stringify(next));
+      window.dispatchEvent(new Event('namaz_log_updated'));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleApplyHistoricalCalc = () => {
+    const totalDays = Math.max(0, calcYears * 365 + calcMonths * 30);
+    if (totalDays === 0) return;
+    triggerHaptic(25);
+    const next: HistoricalQazaMap = { ...historicalQaza };
+    (['fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'witr'] as const).forEach((k) => {
+      next[k] = calcMode === 'add' ? (next[k] || 0) + totalDays : totalDays;
+    });
+    persistHistoricalQaza(next);
+    setShowHistoricalCalc(false);
+    setRepayFeedback(
+      language === 'bn'
+        ? `✓ ${toBn(totalDays)} দিনের (${toBn(totalDays * 6)} ওয়াক্ত) কাজা হিসাব সংযুক্ত হয়েছে`
+        : `✓ ${totalDays} days (${totalDays * 6} prayers) added to lifetime Qaza backlog`
+    );
+    setTimeout(() => setRepayFeedback(null), 3500);
+  };
+
+  const handleAdjustHistorical = (waqtKey: keyof HistoricalQazaMap, delta: number) => {
+    triggerHaptic(18);
+    const current = historicalQaza[waqtKey] || 0;
+    const nextVal = Math.max(0, current + delta);
+    const next = { ...historicalQaza, [waqtKey]: nextVal };
+    persistHistoricalQaza(next);
+
+    if (delta < 0 && current > 0 && waqtKey !== 'witr') {
+      setRepaidByWaqt((prev) => ({
+        ...prev,
+        [waqtKey]: (prev[waqtKey] || 0) + 1,
+      }));
+    }
+  };
 
   // Save to localStorage when modified locally
   useEffect(() => {
@@ -549,8 +583,6 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
     setSelectedDate(d);
   };
 
-  const activeHadith = PRAYER_WARNING_HADITHS[activeHadithIndex];
-
   // Helper for formatting tracking date string
   const formattedStartDate = useMemo(() => {
     try {
@@ -568,114 +600,32 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
 
   return (
     <div className="space-y-4">
-      {/* 1. HADITH WARNING ON PRAYER NEGLECT */}
-      <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#1E0B14] via-[#0E1528] to-[#0A1020] text-white border-2 border-rose-500/30 shadow-xl p-4 sm:p-5 space-y-3">
-        <div className="flex items-center justify-between border-b border-rose-800/30 pb-2.5">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-rose-500 text-white shadow-xs">
-              <AlertTriangle className="h-4 w-4" />
-            </span>
-            <div>
-              <span className="text-xs font-black tracking-wide uppercase text-rose-300 block">
-                {language === 'bn' ? 'সালাত ত্যাগের ব্যাপারে হাদিসের সতর্কবার্তা' : 'Prophetic Warning on Neglecting Prayer'}
-              </span>
-              <span className="text-[10px] text-rose-200/70 block">
-                {language === 'bn' ? 'সহীহ হাদিসের আলোকে সালাত ত্যাগকারীর পরিণতি' : 'Consequences of abandoning prayer from authentic Hadith'}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1">
-            {PRAYER_WARNING_HADITHS.map((_, idx) => (
-              <button
-                key={idx}
-                onClick={() => {
-                  triggerHaptic(10);
-                  setActiveHadithIndex(idx);
-                }}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
-                  idx === activeHadithIndex
-                    ? 'w-5 bg-amber-400'
-                    : 'w-2 bg-rose-800 hover:bg-rose-700'
-                }`}
-                title={language === 'bn' ? `হাদিস ${idx + 1}` : `Hadith ${idx + 1}`}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Hadith Content */}
-        <div className="space-y-2 pt-0.5">
-          <div className="p-4 sm:p-5 rounded-2xl bg-black/50 border border-amber-400/40 shadow-xl backdrop-blur-md space-y-3">
-            <p className="font-uthmani text-xl sm:text-2xl font-extrabold text-amber-100 text-right leading-[2.3] tracking-wide select-text" dir="rtl">
-              «{activeHadith.arabic}»
-            </p>
-            <p className="text-xs sm:text-sm font-semibold text-rose-50 leading-relaxed border-t border-rose-800/50 pt-2.5">
-              "{language === 'bn' ? activeHadith.bangla : activeHadith.english}"
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-            <span className="px-2.5 py-1 rounded-lg bg-rose-900/60 border border-rose-600/50 text-rose-100 font-bold">
-              📌 {language === 'bn' ? activeHadith.highlightBn : activeHadith.highlightEn}
-            </span>
-            <span className="text-amber-200 font-mono text-[11px] font-bold">
-              {language === 'bn' ? activeHadith.referenceBn : activeHadith.referenceEn}
-            </span>
-          </div>
-        </div>
-
-        {/* View all Hadiths trigger button */}
-        <div className="flex items-center justify-between pt-1">
-          <button
-            onClick={() => {
-              triggerHaptic(15);
-              setShowHadithModal(true);
-            }}
-            className="text-[11px] font-bold text-amber-300 hover:text-amber-100 underline underline-offset-4 flex items-center gap-1 cursor-pointer"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{language === 'bn' ? 'সালাত সংক্রান্ত আরও সহীহ হাদিস পড়ুন' : 'Read all Hadiths on Salah'}</span>
-          </button>
-
-          <button
-            onClick={() => {
-              triggerHaptic(10);
-              setActiveHadithIndex((prev) => (prev + 1) % PRAYER_WARNING_HADITHS.length);
-            }}
-            className="text-[11px] font-bold text-amber-200 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors border border-white/10 cursor-pointer"
-          >
-            {language === 'bn' ? 'পরবর্তী হাদিস →' : 'Next Hadith →'}
-          </button>
-        </div>
-      </div>
-
-      {/* 2. DAILY NAMAZ CHECKLIST */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#142042] border border-[#E7D9DE] dark:border-[#1C2D5A] shadow-sm space-y-4">
+      {/* 1. DAILY NAMAZ CHECKLIST */}
+      <div className="p-3.5 sm:p-5 rounded-3xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] shadow-xs space-y-4">
         {/* Day Selector Header */}
-        <div className="flex items-center justify-between border-b border-[#E7D9DE] dark:border-[#1C2D5A] pb-3">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D7E9E7] dark:border-[#13545A] pb-3">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-[#21409A] dark:text-[#E9B7C3]" />
-              <h3 className="text-sm font-bold text-[#10235A] dark:text-white">
+              <Calendar className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD] shrink-0" />
+              <h3 className="text-sm font-bold text-[#123234] dark:text-white truncate">
                 {language === 'bn' ? 'দৈনিক ৫ ওয়াক্ত সালাত চেকলিস্ট' : 'Daily 5 Prayers Checklist'}
               </h3>
             </div>
-            <p className="text-[11px] text-[#6B7280] dark:text-slate-400 mt-0.5">
-              {language === 'bn' ? 'প্রতিটি ওয়াক্ত আদায় বা মিস চিহ্নিত করে হিসাব রাখুন' : 'Mark each prayer prayed or missed to maintain consistency'}
+            <p className="text-[11px] text-[#5E7475] dark:text-[#B9E2DD]/80 mt-0.5">
+              {language === 'bn' ? 'প্রতিটি ওয়াক্ত আদায় বা মিস চিহ্নিত করে নিয়মিত হিসাব রাখুন' : 'Quietly record each prayer prayed or missed to stay mindful'}
             </p>
           </div>
 
           {/* Date Navigator */}
-          <div className="flex items-center gap-1 bg-[#F8E8ED] dark:bg-[#10235A] p-1 rounded-2xl border border-[#E7D9DE] dark:border-[#24386E]">
+          <div className="flex items-center gap-1 bg-[#F3FAF9] dark:bg-[#083B40] p-1 rounded-2xl border border-[#D7E9E7] dark:border-[#13545A] shrink-0">
             <button
               onClick={handlePrevDay}
-              className="p-1 rounded-xl hover:bg-[#E9B7C3]/30 text-[#10235A] dark:text-slate-300 transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl hover:bg-[#B9E2DD]/30 text-[#0F5F62] dark:text-[#B9E2DD] transition-colors cursor-pointer"
               title={language === 'bn' ? 'আগের দিন' : 'Previous Day'}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-xs font-bold text-[#10235A] dark:text-slate-200 px-2 min-w-[75px] text-center">
+            <span className="text-xs font-bold text-[#123234] dark:text-[#F3FAF9] px-1.5 min-w-[66px] text-center">
               {isSelectedDateToday
                 ? (language === 'bn' ? 'আজকে' : 'Today')
                 : selectedDate.toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-US', {
@@ -686,10 +636,10 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
             <button
               onClick={handleNextDay}
               disabled={isSelectedDateToday}
-              className={`p-1 rounded-xl transition-colors ${
+              className={`p-1.5 rounded-xl transition-colors ${
                 isSelectedDateToday
                   ? 'opacity-30 cursor-not-allowed'
-                  : 'hover:bg-[#E9B7C3]/30 text-[#10235A] dark:text-slate-300 cursor-pointer'
+                  : 'hover:bg-[#B9E2DD]/30 text-[#0F5F62] dark:text-[#B9E2DD] cursor-pointer'
               }`}
               title={language === 'bn' ? 'পরের দিন' : 'Next Day'}
             >
@@ -698,7 +648,7 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
           </div>
         </div>
 
-        {/* 5 Waqt Check Buttons Grid */}
+        {/* 5 Waqt Check Buttons Grid - Strictly aligned equal-width button columns */}
         <div className="space-y-2">
           {WAQT_LIST.map((waqt) => {
             const status = currentDayRecord[waqt.id] || 'none';
@@ -708,72 +658,68 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
             const waqtLabel = waqt.id === 'dhuhr' && isFriday
               ? (language === 'bn' ? "জুমু'আ" : "Jumu'ah")
               : (language === 'bn' ? waqt.nameBn : waqt.nameEn);
-            const waqtArabic = waqt.id === 'dhuhr' && isFriday ? 'الجمعة' : waqt.nameAr;
             const rakatsLabel = waqt.id === 'dhuhr' && isFriday
-              ? (language === 'bn' ? "২ রাকাত ফরজ (জুমু'আ)" : "2 Rakats Fard (Jumu'ah)")
+              ? (language === 'bn' ? "২ রাকাত ফরজ" : "2 Rakats Fard")
               : (language === 'bn' ? waqt.rakatsBn : waqt.rakatsEn);
 
             return (
               <div
                 key={waqt.id}
-                className={`p-3 rounded-2xl border transition-all flex items-center justify-between ${
+                className={`p-2.5 sm:p-3 rounded-2xl border transition-colors flex items-center justify-between gap-2 ${
                   isPrayed
-                    ? 'bg-[#F8E8ED]/90 dark:bg-[#142042] border-[#21409A]/40 dark:border-[#24386E]'
+                    ? 'bg-[#F3FAF9] dark:bg-[#083B40] border-[#0F5F62]/40 dark:border-[#B9E2DD]/40'
                     : isMissed
-                    ? 'bg-rose-50/80 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800'
-                    : 'bg-[#FCFAF8] dark:bg-[#10235A]/30 border-[#E7D9DE] dark:border-[#1C2D5A]'
+                    ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'
+                    : 'bg-[#F3FAF9]/50 dark:bg-[#083B40]/40 border-[#D7E9E7] dark:border-[#13545A]'
                 }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm ${
+                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-bold text-xs sm:text-sm shrink-0 ${
                       isPrayed
-                        ? 'bg-[#21409A] text-white shadow-2xs'
+                        ? 'bg-[#0F5F62] text-white shadow-2xs'
                         : isMissed
                         ? 'bg-rose-600 text-white shadow-2xs'
-                        : 'bg-slate-200 dark:bg-slate-700 text-[#10235A] dark:text-slate-300'
+                        : 'bg-[#E6F3F2] dark:bg-[#13545A] text-[#083B40] dark:text-[#B9E2DD]'
                     }`}
                   >
                     {isPrayed ? '✓' : isMissed ? '✕' : (language === 'bn' ? waqt.nameBn[0] : waqt.nameEn[0])}
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-[#10235A] dark:text-white">
-                        {waqtLabel}
-                      </span>
-                      <span className="text-xs font-bold text-[#21409A] dark:text-[#E9B7C3] font-arabic px-1.5 py-0.5 rounded-md bg-[#F8E8ED] dark:bg-[#10235A] border border-[#E7D9DE] dark:border-[#24386E]">
-                        {waqtArabic}
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-[#6B7280] dark:text-slate-400 block">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs sm:text-sm font-bold text-[#123234] dark:text-white block truncate">
+                      {waqtLabel}
+                    </span>
+                    <span className="text-[10.5px] sm:text-[11px] text-[#5E7475] dark:text-[#B9E2DD]/75 block truncate">
                       {rakatsLabel}
                     </span>
                   </div>
                 </div>
 
-                {/* Status Toggle Buttons */}
-                <div className="flex items-center gap-1.5">
+                {/* Fixed-width 2-Column Status Buttons: identical vertical alignment across every prayer */}
+                <div className="grid grid-cols-2 gap-1.5 w-[154px] sm:w-[196px] shrink-0">
                   <button
+                    type="button"
                     onClick={() => handleSetWaqtStatus(waqt.id, 'prayed')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                    className={`w-full min-h-[38px] px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       isPrayed
-                        ? 'bg-[#21409A] text-white shadow-xs scale-102'
-                        : 'bg-white dark:bg-[#10235A] text-[#21409A] dark:text-[#E9B7C3] border border-[#21409A]/30 dark:border-[#24386E] hover:bg-[#F8E8ED]'
+                        ? 'bg-[#0F5F62] text-white shadow-2xs'
+                        : 'bg-white dark:bg-[#083B40] text-[#0F5F62] dark:text-[#B9E2DD] border border-[#0F5F62]/30 dark:border-[#13545A] hover:bg-[#F3FAF9]'
                     }`}
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                     <span>{isPrayed ? (language === 'bn' ? 'আদায়কৃত' : 'Prayed') : (language === 'bn' ? 'পড়েছি' : 'Mark')}</span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleSetWaqtStatus(waqt.id, 'missed')}
-                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                    className={`w-full min-h-[38px] px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       isMissed
-                        ? 'bg-rose-600 text-white shadow-xs scale-102'
-                        : 'bg-white dark:bg-[#10235A] text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-100'
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'bg-white dark:bg-[#083B40] text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/70 hover:bg-rose-50'
                     }`}
                   >
-                    <XCircle className="w-3.5 h-3.5" />
+                    <XCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>{language === 'bn' ? 'মিস' : 'Missed'}</span>
                   </button>
                 </div>
@@ -1192,77 +1138,188 @@ export const NamazTracker: React.FC<NamazTrackerProps> = ({ language }) => {
         </div>
       </div>
 
-      {/* ALL WARNING HADITHS MODAL */}
-      {showHadithModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#10235A] rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col border border-[#E7D9DE] dark:border-[#21409A] shadow-2xl overflow-hidden">
-            {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-linear-to-r from-rose-900 to-[#10235A] text-white flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-rose-300" />
-                <h3 className="font-bold text-base">
-                  {language === 'bn' ? 'সালাতের গুরুত্ব ও ত্যাগকারীর পরিণতি' : 'Importance of Prayer & Prophetic Warnings'}
-                </h3>
+      {/* 4. LIFETIME / HISTORICAL QAZA BACKLOG MANAGER */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0C454B] border border-[#D7E9E7] dark:border-[#13545A] shadow-xs space-y-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#D7E9E7] dark:border-[#13545A] pb-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-bold text-[#123234] dark:text-white flex items-center gap-2">
+              <History className="w-4 h-4 text-[#0F5F62] dark:text-[#B9E2DD]" />
+              <span>{language === 'bn' ? 'বিগত জীবনের কাজা-এ-উমরী হিসাব' : 'Lifetime Qaza Backlog Manager'}</span>
+            </h3>
+            <p className="text-[11px] text-[#5E7475] dark:text-[#B9E2DD]/80 mt-0.5">
+              {language === 'bn'
+                ? 'অতীতের ছুটে যাওয়া নামাজের বছর/মাস হিসাব করে ওয়াক্তভিত্তিক পরিশোধ করুন'
+                : 'Calculate missed prayers from past years/months and log each repaid prayer'}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#B9E2DD]/70 dark:border-[#13545A] text-xs font-mono font-black text-[#0F5F62] dark:text-[#B9E2DD]">
+              {language === 'bn' ? `মোট বাকি: ${toBn(totalHistoricalRemaining)}` : `Total: ${totalHistoricalRemaining}`}
+            </span>
+          </div>
+        </div>
+
+        {/* Toggle Years/Months Calculator */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(12);
+              setShowHistoricalCalc((prev) => !prev);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-[#0F5F62] hover:bg-[#083B40] text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>
+              {showHistoricalCalc
+                ? language === 'bn'
+                  ? 'ক্যালকুলেটর বন্ধ করুন'
+                  : 'Hide Calculator'
+                : language === 'bn'
+                ? '+ বছর/মাস হিসেবে কাজা যোগ করুন'
+                : '+ Add Years / Months Missed'}
+            </span>
+          </button>
+
+          {totalHistoricalRemaining > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                persistHistoricalQaza(DEFAULT_HISTORICAL_QAZA);
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold hover:bg-rose-100 cursor-pointer"
+            >
+              {language === 'bn' ? 'ব্যাকলগ রিসেট' : 'Reset Backlog'}
+            </button>
+          )}
+        </div>
+
+        {/* Years/Months Calculator Form */}
+        {showHistoricalCalc && (
+          <div className="p-3.5 rounded-2xl bg-[#F3FAF9] dark:bg-[#083B40] border border-[#B9E2DD]/70 dark:border-[#13545A] space-y-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] font-bold text-[#123234] dark:text-slate-200 block mb-1">
+                  {language === 'bn' ? 'বছর (Years):' : 'Years Missed:'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  value={calcYears}
+                  onChange={(e) => setCalcYears(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0C454B] border border-[#B9E2DD] dark:border-[#13545A] text-sm font-mono font-bold text-[#123234] dark:text-white"
+                />
               </div>
-              <button
-                onClick={() => setShowHadithModal(false)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm font-bold cursor-pointer"
-              >
-                ✕
-              </button>
+              <div>
+                <label className="text-[11px] font-bold text-[#123234] dark:text-slate-200 block mb-1">
+                  {language === 'bn' ? 'মাস (Months):' : 'Months Missed:'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={11}
+                  value={calcMonths}
+                  onChange={(e) => setCalcMonths(Math.max(0, Math.min(11, parseInt(e.target.value, 10) || 0)))}
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0C454B] border border-[#B9E2DD] dark:border-[#13545A] text-sm font-mono font-bold text-[#123234] dark:text-white"
+                />
+              </div>
             </div>
 
-            {/* Modal Body */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs sm:text-sm">
-              <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-200">
-                <p className="leading-relaxed font-semibold">
-                  {language === 'bn'
-                    ? 'রাসূলুল্লাহ (ﷺ) ও সাহাবায়ে কেরাম সালাত ত্যাগের ব্যাপারে সবচেয়ে বেশি কঠোর সতর্কবাণী উচ্চারণ করেছেন। সুস্থ ও প্রাপ্তবয়স্ক মুসলিমের জন্য নামাজ ত্যাগ করার কোনো সুযোগ নেই।'
-                    : 'The Prophet (ﷺ) and his companions issued the sternest warnings regarding abandoning prayer. Maintaining regular prayer is essential for every Muslim.'}
-                </p>
-              </div>
-
-              {PRAYER_WARNING_HADITHS.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className="p-4 rounded-2xl bg-white dark:bg-[#142042] border border-[#E7D9DE] dark:border-[#24386E] shadow-xs space-y-2.5"
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setCalcMode('add')}
+                  className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${
+                    calcMode === 'add'
+                      ? 'bg-[#0F5F62] text-white border-[#0F5F62]'
+                      : 'bg-white dark:bg-[#0C454B] text-[#123234] dark:text-slate-200 border-[#B9E2DD]'
+                  }`}
                 >
-                  <div className="flex items-center justify-between text-xs text-rose-700 dark:text-rose-400 font-bold">
-                    <span>{language === 'bn' ? `হাদিস নং ${toBn(idx + 1)}` : `Hadith #${idx + 1}`}</span>
-                    <span className="font-mono text-[11px] text-[#6B7280] dark:text-slate-400">
-                      {language === 'bn' ? item.referenceBn : item.referenceEn}
-                    </span>
-                  </div>
+                  {language === 'bn' ? 'আগের সাথে যোগ' : 'Add to Current'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCalcMode('set')}
+                  className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${
+                    calcMode === 'set'
+                      ? 'bg-[#0F5F62] text-white border-[#0F5F62]'
+                      : 'bg-white dark:bg-[#0C454B] text-[#123234] dark:text-slate-200 border-[#B9E2DD]'
+                  }`}
+                >
+                  {language === 'bn' ? 'নতুন করে সেট' : 'Set Exact'}
+                </button>
+              </div>
 
-                  <p className="font-uthmani text-xl sm:text-2xl font-extrabold text-[#10235A] dark:text-amber-100 text-right leading-[2.2] tracking-wide select-text" dir="rtl">
-                    «{item.arabic}»
-                  </p>
-
-                  <p className="text-[#1F2937] dark:text-slate-200 leading-relaxed font-medium">
-                    "{language === 'bn' ? item.bangla : item.english}"
-                  </p>
-
-                  <div className="pt-1">
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#F8E8ED] dark:bg-[#10235A] text-[#21409A] dark:text-[#E9B7C3] text-[11px] font-bold">
-                      {language === 'bn' ? `গুরুত্বপূর্ণ শিক্ষা: ${item.highlightBn}` : `Key Lesson: ${item.highlightEn}`}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-[#E7D9DE] dark:border-[#21409A]/40 bg-[#FCFAF8] dark:bg-[#0E172E] text-right">
               <button
-                onClick={() => setShowHadithModal(false)}
-                className="px-5 py-2 rounded-xl bg-[#21409A] hover:bg-[#10235A] text-white text-xs font-bold transition-colors cursor-pointer"
+                type="button"
+                onClick={handleApplyHistoricalCalc}
+                className="px-4 py-2 rounded-xl bg-[#0F5F62] hover:bg-[#083B40] text-white text-xs font-bold cursor-pointer shadow-xs"
               >
-                {language === 'bn' ? 'বন্ধ করুন' : 'Close'}
+                {language === 'bn'
+                  ? `হিসাব যোগ করুন (${toBn(calcYears * 365 + calcMonths * 30)} দিন)`
+                  : `Apply (${calcYears * 365 + calcMonths * 30} days)`}
               </button>
             </div>
           </div>
+        )}
+
+        {/* Per-Waqt + Witr Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {[
+            ...WAQT_LIST.map((w) => ({ id: w.id as keyof HistoricalQazaMap, nameBn: w.nameBn, nameEn: w.nameEn })),
+            { id: 'witr' as const, nameBn: 'বিতর (ওয়াজিব)', nameEn: 'Witr' },
+          ].map((item) => {
+            const count = historicalQaza[item.id] || 0;
+            return (
+              <div
+                key={item.id}
+                className="p-2.5 rounded-2xl bg-[#F3FAF9]/80 dark:bg-[#083B40]/60 border border-[#D7E9E7] dark:border-[#13545A] flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-[#123234] dark:text-white truncate">
+                    {language === 'bn' ? item.nameBn : item.nameEn}
+                  </span>
+                  <span
+                    className={`text-xs font-mono font-black px-2 py-0.5 rounded-lg ${
+                      count > 0
+                        ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200'
+                        : 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {language === 'bn' ? toBn(count) : count}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={count === 0}
+                    onClick={() => handleAdjustHistorical(item.id, -1)}
+                    className={`flex-1 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+                      count > 0
+                        ? 'bg-[#0F5F62] hover:bg-[#083B40] text-white cursor-pointer'
+                        : 'bg-slate-200/70 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    {language === 'bn' ? '-১ আদায়' : '-1 Prayed'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAdjustHistorical(item.id, 1)}
+                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#0C454B] border border-[#B9E2DD]/70 dark:border-[#13545A] text-[11px] font-bold text-[#0F5F62] dark:text-[#B9E2DD] hover:bg-[#E6F3F2] cursor-pointer"
+                    title={language === 'bn' ? '১টি কাজা যোগ করুন' : 'Add 1 Qaza'}
+                  >
+                    +১
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      )}
+      </div>
     </div>
   );
 };

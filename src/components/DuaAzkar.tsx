@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppLanguage, DuaItem } from '../types';
 import { TRANSLATIONS } from '../utils/translations';
 import {
@@ -6,6 +6,7 @@ import {
   DUA_CATEGORIES,
   MASNOON_HABITS,
 } from '../data/duaData';
+import { normalizeQuranArabic } from '../data/quranData';
 import {
   Heart,
   Volume2,
@@ -15,6 +16,7 @@ import {
   Circle,
   Sparkles,
   BookOpen,
+  ChevronDown,
 } from 'lucide-react';
 import { speakArabic, triggerHaptic } from '../utils/audioPlayer';
 
@@ -24,6 +26,8 @@ interface DuaAzkarProps {
   onToggleAmalHabit: (habitId: string) => void;
   favoriteDuas: string[];
   onToggleFavoriteDua: (duaId: string) => void;
+  initialCategory?: string;
+  navKey?: number;
 }
 
 export const DuaAzkar: React.FC<DuaAzkarProps> = ({
@@ -32,12 +36,30 @@ export const DuaAzkar: React.FC<DuaAzkarProps> = ({
   onToggleAmalHabit,
   favoriteDuas,
   onToggleFavoriteDua,
+  initialCategory,
+  navKey = 0,
 }) => {
   const t = TRANSLATIONS[language];
   const [activeTab, setActiveTab] = useState<'duas' | 'checklist'>('duas');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'all');
   const [duaCounters, setDuaCounters] = useState<Record<string, number>>({});
   const [copiedDuaId, setCopiedDuaId] = useState<string | null>(null);
+  const [expandedBenefits, setExpandedBenefits] = useState<Record<string, boolean>>({});
+
+  const toggleBenefitDropdown = (duaId: string) => {
+    triggerHaptic(10);
+    setExpandedBenefits((prev) => ({
+      ...prev,
+      [duaId]: !prev[duaId],
+    }));
+  };
+
+  useEffect(() => {
+    if (initialCategory) {
+      setActiveTab('duas');
+      setSelectedCategory(initialCategory);
+    }
+  }, [initialCategory, navKey]);
 
   const handleIncrement = (duaId: string) => {
     triggerHaptic(15);
@@ -61,7 +83,7 @@ export const DuaAzkar: React.FC<DuaAzkarProps> = ({
   };
 
   const handleShareDua = (dua: DuaItem) => {
-    const text = `${dua.titleBn}\n\n${dua.arabic}\n\nউচ্চারণ: ${dua.transliterationBn}\n\nঅর্থ: ${dua.translationBn}\n\nসূত্র: ${dua.referenceBn}\n(নূর কুরআন)`;
+    const text = `${dua.titleBn}\n\n${dua.arabic}\n\nউচ্চারণ: ${dua.transliterationBn}\n\nঅর্থ: ${dua.translationBn}\n\nসূত্র: ${dua.referenceBn}\n(Deen Day)`;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(text);
       setCopiedDuaId(dua.id);
@@ -70,9 +92,12 @@ export const DuaAzkar: React.FC<DuaAzkarProps> = ({
     }
   };
 
-  const filteredDuas = DUAS_LIST.filter(
-    d => selectedCategory === 'all' || d.category === selectedCategory
-  );
+  const filteredDuas = DUAS_LIST.filter((d) => {
+    if (selectedCategory === 'all') {
+      return d.category !== 'ramadan_fasting';
+    }
+    return d.category === selectedCategory || d.tags?.includes(selectedCategory);
+  });
 
   return (
     <div className="pb-24 pt-2 px-3 sm:px-4 max-w-2xl mx-auto space-y-4">
@@ -98,7 +123,7 @@ export const DuaAzkar: React.FC<DuaAzkarProps> = ({
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
-          {language === 'bn' ? `মাসনূন দোয়া সমূহ (${DUAS_LIST.length})` : `Masnoon Duas (${DUAS_LIST.length})`}
+          {language === 'bn' ? `মাসনূন দোয়া সমূহ (${filteredDuas.length})` : `Masnoon Duas (${filteredDuas.length})`}
         </button>
         <button
           onClick={() => setActiveTab('checklist')}
@@ -190,7 +215,7 @@ export const DuaAzkar: React.FC<DuaAzkarProps> = ({
 
                   {/* Arabic */}
                   <p className="font-arabic text-xl leading-loose text-right text-[#10235A] dark:text-white block mb-2" dir="rtl">
-                    {dua.arabic}
+                    {normalizeQuranArabic(dua.arabic)}
                   </p>
 
                   {/* Transliteration */}
@@ -203,16 +228,39 @@ export const DuaAzkar: React.FC<DuaAzkarProps> = ({
                     "{language === 'bn' ? dua.translationBn : (dua.translationEn || dua.translationBn)}"
                   </p>
 
-                  {/* Benefits & Source */}
-                  <div className="p-2.5 rounded-2xl bg-[#FCFAF8] dark:bg-[#10235A]/50 border border-[#E7D9DE] dark:border-[#24386E] text-[11px] space-y-1">
-                    {dua.benefitsBn && (
-                      <p className="text-[#21409A] dark:text-[#E9B7C3] font-bold">
-                        <strong>{language === 'bn' ? 'ফজিলত: ' : 'Virtue: '}</strong> {dua.benefitsBn}
-                      </p>
+                  {/* Source & Collapsible Benefit Dropdown */}
+                  <div className="rounded-2xl bg-[#FCFAF8] dark:bg-[#10235A]/50 border border-[#E7D9DE] dark:border-[#24386E] text-[11px] overflow-hidden">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2">
+                      <span className="text-[#6B7280] dark:text-slate-400">
+                        {language === 'bn' ? `সূত্র: ${dua.referenceBn}` : `Source: ${dua.reference || dua.referenceBn}`}
+                      </span>
+                      {dua.benefitsBn && (
+                        <button
+                          type="button"
+                          onClick={() => toggleBenefitDropdown(dua.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F8E8ED] dark:bg-[#1C2D5A] text-[#21409A] dark:text-[#E9B7C3] font-bold hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+                        >
+                          <span>
+                            {language === 'bn'
+                              ? 'পড়লে কী হয়?'
+                              : 'Virtue & Benefit'}
+                          </span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform ${
+                              expandedBenefits[dua.id] ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                      )}
+                    </div>
+                    {dua.benefitsBn && expandedBenefits[dua.id] && (
+                      <div className="px-3 pb-2.5 pt-1.5 border-t border-[#E7D9DE]/70 dark:border-[#24386E] text-[#1F2937] dark:text-slate-200 leading-relaxed font-bengali">
+                        <strong className="text-[#21409A] dark:text-[#E9B7C3]">
+                          {language === 'bn' ? 'ফজিলত ও উপকারিতা: ' : 'Benefit: '}
+                        </strong>
+                        {dua.benefitsBn}
+                      </div>
                     )}
-                    <span className="text-[#6B7280] dark:text-slate-400 block">
-                      {language === 'bn' ? `সূত্র: ${dua.referenceBn}` : `Source: ${dua.reference || dua.referenceBn}`}
-                    </span>
                   </div>
 
                   {/* Counter row */}

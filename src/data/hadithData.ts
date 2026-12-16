@@ -1,17 +1,24 @@
 import { HadithItem } from '../types';
+import { HADITH_EXTRA_PART_1 } from './hadithExtraPart1';
+import { HADITH_EXTRA_PART_2 } from './hadithExtraPart2';
+import { HADITH_EXTRA_PART_3 } from './hadithExtraPart3';
+import { HADITH_EXTRA_PART_4 } from './hadithExtraPart4';
+import { HADITH_EXTRA_PART_5 } from './hadithExtraPart5';
 
 export const HADITH_CATEGORIES = [
   { id: 'all', nameBn: 'সকল হাদিস' },
   { id: 'iman', nameBn: 'ঈমান ও নিয়ত' },
   { id: 'salah', nameBn: 'নামাজ ও ইবাদত' },
+  { id: 'knowledge', nameBn: 'জ্ঞান ও কুরআন' },
   { id: 'character', nameBn: 'উত্তম চরিত্র ও ব্যবহার' },
   { id: 'family', nameBn: 'পিতা-মাতা ও পরিবার' },
   { id: 'patience', nameBn: 'ধৈর্য ও কৃতজ্ঞতা' },
   { id: 'charity', nameBn: 'দান ও সদকা' },
   { id: 'repentance', nameBn: 'তওবা ও ক্ষমা' },
+  { id: 'dhikr', nameBn: 'জিকির ও দোয়া' },
 ];
 
-export const HADITHS_LIST: HadithItem[] = [
+const CORE_HADITHS: HadithItem[] = [
   {
     id: 'hadith_niyyah',
     category: 'iman',
@@ -117,4 +124,13 @@ export const HADITHS_LIST: HadithItem[] = [
     grade: 'Hasan',
     gradeBn: 'হাসান',
   },
+];
+
+export const HADITHS_LIST: HadithItem[] = [
+  ...CORE_HADITHS,
+  ...HADITH_EXTRA_PART_1,
+  ...HADITH_EXTRA_PART_2,
+  ...HADITH_EXTRA_PART_3,
+  ...HADITH_EXTRA_PART_4,
+  ...HADITH_EXTRA_PART_5,
 ];

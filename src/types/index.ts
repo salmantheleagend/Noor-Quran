@@ -2,7 +2,17 @@ export type AppLanguage = 'bn' | 'ar' | 'en';
 export type AppTheme = 'light' | 'dark' | 'amoled';
 export type ColorTheme = 'teal' | 'sapphire' | 'emerald' | 'minimal' | 'rose' | 'amber' | 'purple' | 'custom';
 export type UserGender = 'male' | 'female';
-export type ArabicFontFamily = 'amiri-quran' | 'noto-naskh' | 'scheherazade' | 'amiri' | 'lateef' | 'noto-nastaliq';
+export type ArabicFontFamily =
+  | 'indopak-nastaleeq'
+  | 'alqalam-majeed'
+  | 'noorehidayat'
+  | 'uthmanic-hafs'
+  | 'amiri-quran'
+  | 'noto-naskh'
+  | 'scheherazade'
+  | 'amiri'
+  | 'lateef'
+  | 'noto-nastaliq';
 
 export interface GroundingMapLink {
   title: string;
@@ -18,7 +28,9 @@ export interface LocationInfo {
   lat: number;
   lng: number;
   country: string;
+  countryCode?: string;
   timezone?: string;
+  utcOffsetMinutes?: number;
   formattedAddress?: string;
   isMapsVerified?: boolean;
   manualOffsets?: {
@@ -115,6 +127,8 @@ export interface AyahItem {
   numberInQuran: number;
   textArabic: string;
   textArabicTajweed?: string; // HTML with Tajweed color classes
+  textIndoPak?: string; // Authentic Noorani / Hafezi Indo-Pak script
+  textIndoPakTajweed?: string; // HTML with Tajweed color classes for Indo-Pak
   transliterationBn: string;
   translationBn: string;
   translationEn: string;
@@ -139,6 +153,7 @@ export interface DuaItem {
   benefitsBn?: string;
   audioUrl?: string;
   counterTarget?: number;
+  tags?: string[];
 }
 
 export interface HadithItem {
@@ -245,10 +260,6 @@ export interface UserPreferences {
     isha?: string;
     jummah?: string;
   };
-  homeWidgets?: {
-    id: 'continueQuran' | 'dailyRuqyah' | 'quickAccess' | 'salahStreak' | 'dailyAyah' | 'dailyHadith' | 'naflPrayers' | 'jumuahSpecial' | 'missedSalah';
-    enabled: boolean;
-  }[];
   hifzSettings?: {
     dailyTargetAyahs: number;
     activeSurah: number;

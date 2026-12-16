@@ -27,7 +27,7 @@ import {
 
 interface DailyPrayerStreakCardProps {
   language: AppLanguage;
-  onNavigate: (tab: string, extra?: unknown) => void;
+  onNavigate?: (tab: string, extra?: unknown) => void;
   toBn: (num: number | string) => string;
   activeWaqt?: string;
 }
@@ -340,17 +340,19 @@ export const DailyPrayerStreakCard: React.FC<DailyPrayerStreakCardProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(15);
-            onNavigate('prayer');
-          }}
-          className="self-end sm:self-auto inline-flex items-center gap-1 font-bold text-[#21409A] dark:text-[#E9B7C3] hover:underline cursor-pointer shrink-0"
-        >
-          <span>{language === 'bn' ? 'কাজা ও বিস্তারিত ট্র্যাকার' : 'Full Tracker & Missed'}</span>
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
+        {onNavigate && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(15);
+              onNavigate('prayer');
+            }}
+            className="self-end sm:self-auto inline-flex items-center gap-1 font-bold text-[#0F5F62] dark:text-[#B9E2DD] hover:underline cursor-pointer shrink-0"
+          >
+            <span>{language === 'bn' ? 'কাজা ও বিস্তারিত ট্র্যাকার' : 'Full Tracker & Missed'}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );

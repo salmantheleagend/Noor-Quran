@@ -5,8 +5,13 @@ import {
   stripBismillahPrefix,
   stripBismillahFromTranslation,
   normalizeQuranArabic,
+  cleanIndoPakQuranText,
+  applyAccessibleTajweed,
 } from '../data/quranData';
+import { CURATED_INDOPAK_VERSES } from '../data/quranIndoPakOffline';
 import { AyahItem } from '../types';
+
+export { applyAccessibleTajweed };
 
 export interface JuzInfo {
   number: number;
@@ -59,6 +64,8 @@ export interface MushafPageAyah {
   surahNameBangla: string;
   textArabic: string;
   textArabicTajweed: string;
+  textIndoPak?: string;
+  textIndoPakTajweed?: string;
   translationBn: string;
   juz: number;
   page: number;
@@ -79,30 +86,6 @@ export interface MushafPageData {
 
 // Memory cache for pages
 const PAGE_CACHE = new Map<number, MushafPageData>();
-
-// Precise Tajweed colorizer implementing the requested 6 rules:
-// - Red: Ghunnah
-// - Blue: Qalqalah
-// - Green: Idgham
-// - Orange: Ikhfa
-// - Purple: Madd
-// - Gray: Silent letters / Waqf
-export function applyAccessibleTajweed(rawArabic: string): string {
-  if (!rawArabic) return '';
-  return rawArabic
-    // 1. Purple: Madd (~ or dagger alif followed by hamzah/sukun, or madda symbol)
-    .replace(/([ء-يٱ-ۓ][\u064B-\u065F\u0670]?[\u0653\u06E4]|آ|ۤ|السَّمَاۤءِ)/g, '<span class="tajweed-madd">$1</span>')
-    // 2. Red: Ghunnah (Nun/Meem with Shaddah)
-    .replace(/(إِنَّ|أَنَّ|ثُمَّ|عَمَّ|مِّن|مَّآ|[نم][َّّ])/g, '<span class="tajweed-ghunnah">$1</span>')
-    // 3. Blue: Qalqalah (Qaf, Taa, Baa, Jeem, Daal with sukun)
-    .replace(/([قطبجد][ْۡ])/g, '<span class="tajweed-qalqalah">$1</span>')
-    // 4. Green: Idgham (Letters following nun sakin / tanween with shaddah like yaa, waw, etc.)
-    .replace(/([يورل][َّّ])/g, '<span class="tajweed-idgham">$1</span>')
-    // 5. Orange: Ikhfa (Tanween or nun sakin with ikhfa letters)
-    .replace(/([\u064B\u064C\u064D]\s*[تثجدذزسشصضطظفقك]|مِن\s*[تثجدذزسشصضطظفقك]|كُنتُمْ)/g, '<span class="tajweed-ikhfa">$1</span>')
-    // 6. Gray: Waqf signs & silent letters
-    .replace(/([ۚۖۗۘۙۜۥۦۧ])/g, '<span class="tajweed-waqf">$1</span>');
-}
 
 /**
  * Get Juz number for a given page (1-604)
@@ -161,8 +144,8 @@ export async function fetchMushafPage(pageNumber: number): Promise<MushafPageDat
     return PAGE_CACHE.get(p)!;
   }
 
-  // Check localStorage cache (v8 key ensuring strictly clean Bismillah separation & verified Harakats)
-  const storageKey = `noor_quran_page_cache_v8_${p}`;
+  // Check localStorage cache (v13 key including authentic Noorani/Indo-Pak script)
+  const storageKey = `noor_quran_page_cache_v13_${p}`;
   if (typeof window !== 'undefined') {
     try {
       const cached = localStorage.getItem(storageKey);
@@ -178,21 +161,24 @@ export async function fetchMushafPage(pageNumber: number): Promise<MushafPageDat
     }
   }
 
-  // Fetch live page from open Quran API if online
+  // Fetch live page from open Quran APIs (Uthmani + Bengali + Quran.com Indo-Pak)
   if (typeof navigator === 'undefined' || navigator.onLine !== false) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-      const [arabicResp, bengaliResp] = await Promise.all([
+      const [arabicResp, bengaliResp, indopakResp] = await Promise.all([
         fetch(`https://api.alquran.cloud/v1/page/${p}/quran-uthmani`, { signal: controller.signal }),
         fetch(`https://api.alquran.cloud/v1/page/${p}/bn.bengali`, { signal: controller.signal }).catch(() => null),
+        fetch(`https://api.quran.com/api/v4/quran/verses/indopak?page_number=${p}`, { signal: controller.signal }).catch(() => null),
       ]);
       clearTimeout(timeoutId);
 
       if (arabicResp.ok) {
         const arabicJson = await arabicResp.json();
         const bengaliJson = bengaliResp && bengaliResp.ok ? await bengaliResp.json() : null;
+        const indopakJson = indopakResp && indopakResp.ok ? await indopakResp.json().catch(() => null) : null;
+        const indopakVerses: { verse_key?: string; text_indopak?: string }[] = indopakJson?.verses || [];
 
         if (arabicJson.data && Array.isArray(arabicJson.data.ayahs) && arabicJson.data.ayahs.length > 0) {
           const rawAyahs = arabicJson.data.ayahs;
@@ -200,24 +186,36 @@ export async function fetchMushafPage(pageNumber: number): Promise<MushafPageDat
 
           const ayahs: MushafPageAyah[] = rawAyahs.map((ar: any, idx: number) => {
             let textAr = normalizeQuranArabic(ar.text || '');
+            const sNum = ar.surah?.number || 1;
+            const verseKey = `${sNum}:${ar.numberInSurah}`;
+            const ipMatch = indopakVerses[idx]?.verse_key === verseKey
+              ? indopakVerses[idx]
+              : indopakVerses.find((v) => v.verse_key === verseKey);
+            let textIndoPak = ipMatch?.text_indopak ? cleanIndoPakQuranText(ipMatch.text_indopak) : undefined;
+
             // In Surahs 2-114, strip any Bismillah from the ayah body so it stays purely on the dedicated upper header line
-            if (ar.surah?.number !== 1 && (ar.numberInSurah === 1 || /^[\s\uFEFF]*بِ?سْ?مِ?/u.test(textAr))) {
+            if (sNum !== 1 && (ar.numberInSurah === 1 || /^[\s\uFEFF]*بِ?سْ?مِ?/u.test(textAr))) {
               textAr = stripBismillahPrefix(textAr);
+              if (textIndoPak) {
+                textIndoPak = cleanIndoPakQuranText(stripBismillahPrefix(textIndoPak));
+              }
             }
             let bnText = bnAyahs[idx]?.text || '';
-            if (ar.surah?.number !== 1 && ar.numberInSurah === 1) {
+            if (sNum !== 1 && ar.numberInSurah === 1) {
               bnText = stripBismillahFromTranslation(bnText, 'bn');
             }
-            const sMeta = SURAH_LIST.find((s) => s.number === ar.surah?.number);
+            const sMeta = SURAH_LIST.find((s) => s.number === sNum);
 
             return {
               numberInQuran: ar.number,
               numberInSurah: ar.numberInSurah,
-              surahNumber: ar.surah?.number || 1,
+              surahNumber: sNum,
               surahNameArabic: ar.surah?.name || sMeta?.nameArabic || '',
               surahNameBangla: sMeta?.nameBangla || ar.surah?.englishName || '',
               textArabic: textAr,
-              textArabicTajweed: applyAccessibleTajweed(textAr),
+              textArabicTajweed: applyAccessibleTajweed(textAr, false),
+              textIndoPak,
+              textIndoPakTajweed: textIndoPak ? applyAccessibleTajweed(textIndoPak, true) : undefined,
               translationBn: bnText,
               juz: ar.juz || getJuzForPage(p),
               page: p,
@@ -272,8 +270,10 @@ function getOfflineAyahsForPage(pageNum: number): MushafPageAyah[] {
   // Page 1 is Surah Al-Fatihah (All 7 authentic verses)
   if (pageNum === 1 && CURATED_SURAH_DATA[1]) {
     const sMeta = SURAH_LIST[0];
-    return CURATED_SURAH_DATA[1].map((it) => {
+    const ipList = CURATED_INDOPAK_VERSES[1] || [];
+    return CURATED_SURAH_DATA[1].map((it, idx) => {
       const textAr = normalizeQuranArabic(it.textArabic);
+      const textIndoPak = ipList[idx] ? cleanIndoPakQuranText(ipList[idx]) : undefined;
       return {
         numberInQuran: it.numberInQuran,
         numberInSurah: it.numberInSurah,
@@ -281,7 +281,9 @@ function getOfflineAyahsForPage(pageNum: number): MushafPageAyah[] {
         surahNameArabic: sMeta.nameArabic,
         surahNameBangla: sMeta.nameBangla,
         textArabic: textAr,
-        textArabicTajweed: applyAccessibleTajweed(textAr),
+        textArabicTajweed: applyAccessibleTajweed(textAr, false),
+        textIndoPak,
+        textIndoPakTajweed: textIndoPak ? applyAccessibleTajweed(textIndoPak, true) : undefined,
         translationBn: it.translationBn,
         juz: 1,
         page: 1,
@@ -293,9 +295,11 @@ function getOfflineAyahsForPage(pageNum: number): MushafPageAyah[] {
   // Page 2 is Surah Al-Baqarah (Verses 1-5 authentic text)
   if (pageNum === 2) {
     const sMeta = SURAH_LIST[1];
-    return PAGE_2_AL_BAQARAH_OFFLINE.map((it) => {
+    const ipList = CURATED_INDOPAK_VERSES[2] || [];
+    return PAGE_2_AL_BAQARAH_OFFLINE.map((it, idx) => {
       let textAr = normalizeQuranArabic(it.textArabic);
       if (it.numberInSurah === 1) textAr = stripBismillahPrefix(textAr);
+      const textIndoPak = ipList[idx] ? cleanIndoPakQuranText(ipList[idx]) : undefined;
       return {
         numberInQuran: it.numberInQuran,
         numberInSurah: it.numberInSurah,
@@ -303,7 +307,9 @@ function getOfflineAyahsForPage(pageNum: number): MushafPageAyah[] {
         surahNameArabic: sMeta?.nameArabic || 'البقرة',
         surahNameBangla: sMeta?.nameBangla || 'আল-বাকারা',
         textArabic: textAr,
-        textArabicTajweed: applyAccessibleTajweed(textAr),
+        textArabicTajweed: applyAccessibleTajweed(textAr, false),
+        textIndoPak,
+        textIndoPakTajweed: textIndoPak ? applyAccessibleTajweed(textIndoPak, true) : undefined,
         translationBn: it.translationBn,
         juz: 1,
         page: 2,
@@ -317,11 +323,13 @@ function getOfflineAyahsForPage(pageNum: number): MushafPageAyah[] {
     const res: MushafPageAyah[] = [];
     [112, 113, 114].forEach((sNum) => {
       const sAyahs = CURATED_SURAH_DATA[sNum];
+      const ipList = CURATED_INDOPAK_VERSES[sNum] || [];
       const sMeta = SURAH_LIST.find((s) => s.number === sNum);
       if (sAyahs && sMeta) {
-        sAyahs.forEach((it) => {
+        sAyahs.forEach((it, idx) => {
           let textAr = normalizeQuranArabic(it.textArabic);
           if (it.numberInSurah === 1) textAr = stripBismillahPrefix(textAr);
+          const textIndoPak = ipList[idx] ? cleanIndoPakQuranText(ipList[idx]) : undefined;
           res.push({
             numberInQuran: it.numberInQuran,
             numberInSurah: it.numberInSurah,
@@ -329,7 +337,9 @@ function getOfflineAyahsForPage(pageNum: number): MushafPageAyah[] {
             surahNameArabic: sMeta.nameArabic,
             surahNameBangla: sMeta.nameBangla,
             textArabic: textAr,
-            textArabicTajweed: applyAccessibleTajweed(textAr),
+            textArabicTajweed: applyAccessibleTajweed(textAr, false),
+            textIndoPak,
+            textIndoPakTajweed: textIndoPak ? applyAccessibleTajweed(textIndoPak, true) : undefined,
             translationBn: it.translationBn,
             juz: 30,
             page: 604,
